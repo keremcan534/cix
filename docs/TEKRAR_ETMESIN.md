@@ -39,8 +39,11 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
   kendiliğinden yeniden denenir, arka planda asla. Bunun için ekrana durum yazısı konmaz.
 - Odadayken sesli mesaj dinlenir, odadan çıkmak gerekmez: çalarken o telefonda oda susar ve mikrofon durur, bitince ikisi de
   eski hâline kendiliğinden döner. Müzik ve video odayı susturmaz.
+- Odadayken sesli mesaj ve ses tanıtımı kaydedilir, odadan çıkmak gerekmez (1 Ocak 2027): kayıt boyunca oda o telefonda
+  susar, mikrofonu odaya kapanır, koltuk kalır; kayıt nasıl biterse bitsin ikisi de eski hâline döner. Kapalı mikrofon
+  açılmaz, kayıt sırasında susturulan ya da indirilen kişininki de. Kayıt yasağı yalnız görüşmede sürer.
 - Uygulamadan çıkınca oda mikrofonu kapanmaz, iPhone'da da: açık mikrofon arka planda ve ekran kilitliyken odaya gider. Onu
-  yalnız kişinin kendisi, oda yönetimi, yanıtlanan bir arama ya da dinlenen sesli mesaj kapatır; Android'de bir de
+  yalnız kişinin kendisi, oda yönetimi, yanıtlanan bir arama ya da dinlenen/kaydedilen sesli mesaj kapatır; Android'de bir de
   mikrofonu kullanan başka uygulama. iPhone başka uygulamanın kayıt yaptığını söylemez: WhatsApp'a kaydedilen sesi oda
   duyar diye her çıkışta kapatmak denendi (30 Aralık 2026), sahip istemedi.
 - Müziğe dokunan bir iş ses ayarlarını bozmaz. Herkes müzik listesinde yalnız kendi eklediğini görür.

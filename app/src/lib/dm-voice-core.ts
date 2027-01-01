@@ -27,12 +27,11 @@ export function clock(ms: number) {
 }
 
 /**
- * Why the microphone or a voice bubble can't be used now, in words, or null. A room or a call holds the phone's
- * audio: recording beside it cuts voices. A voice message does play in a room (owners, 30 Dec 2026; refused before): the
- * room is quiet and my mic off until it is over (lib/other-sound), so the two never mix. Not during a call.
+ * Why the microphone or a voice bubble can't be used now, in words, or null. Not during a
+ * call. In a room both work (owners, 30 Dec 2026 and 1 Jan 2027; refused before): the room is quiet and my mic in it off
+ * until it is over (lib/other-sound, lib/room-take), so the two never mix.
  */
-export function audioBusy(what: 'record' | 'play', inRoom: boolean, inCall: boolean): { title: string; text: string } | null {
-  if (inRoom && what === 'record') return { title: 'Odadasın', text: 'Odadayken sesli mesaj kaydedilemez. Önce odadan çık.' };
+export function audioBusy(what: 'record' | 'play', inCall: boolean): { title: string; text: string } | null {
   if (inCall)
     return what === 'record'
       ? { title: 'Görüşmedesin', text: 'Görüşme sürerken ses kaydı yapılamaz. Görüşme bitince kaydet.' }

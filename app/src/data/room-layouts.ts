@@ -23,6 +23,8 @@ export type RoomMode = {
   sortOrder: number;
 };
 
+/** A room camera's height in lines. */
+export type CameraSize = 360 | 540 | 720;
 /**
  * One mic slot. `index` is the presence seat index (lib/room-presence seats[index]); seat 0 is the room's
  * host seat as before. `area` 'side' puts the slot in a column next to the first stage row (big video + side mics).
@@ -47,10 +49,10 @@ export type LayoutSchema = {
   /** Couple pairs drawn linked (slot indexes). */
   pairs: [number, number][];
   /**
-   * Büyük kameralı düzenler (owners, 1 Jan 2027): 'big' tiles take the stage's whole width and the height the chat can
-   * spare (lib/seat-fit); 'full' is one camera behind the whole room (components/room/full-camera). None: usual tiles.
+   * 'full' (Tam ekran; owners, 1 Jan 2027): the one camera is behind the whole room (components/room/full-camera). Every
+   * other layout's cameras are tiles as big as the stage can give them (lib/camera-stage).
    */
-  tile?: 'big' | 'full';
+  tile?: 'full';
 };
 export type RoomLayout = {
   id: string;
@@ -113,10 +115,10 @@ const LAYOUT_SPECS: Spec[] = [
   // level brings one more camera (owners, 30 Dec 2026): Lv.4 one … Lv.15 twelve (camerasAt).
   // Fewer mics, bigger cameras (owners, 1 Jan 2027). An app before 1.2.13 doesn't know them and shows the classic grid.
   { id: 'video-1-full', mode: 'video', level: 4, name: 'Tam ekran', rows: ['H'], feature: 'camera', tile: 'full' },
-  { id: 'video-3-big', mode: 'video', level: 4, name: 'Büyük kamera', rows: ['H', 'mm'], feature: 'camera', tile: 'big' },
-  { id: 'video-4-big', mode: 'video', level: 5, name: 'Büyük kamera', rows: ['Hv', 'mm'], feature: 'camera', tile: 'big' },
-  { id: 'video-3-tiles', mode: 'video', level: 6, name: 'Büyük kamera', rows: ['H', 'vv'], feature: 'camera', tile: 'big' },
-  { id: 'video-4-tiles', mode: 'video', level: 7, name: 'Büyük kamera', rows: ['Hv', 'vv'], feature: 'camera', tile: 'big' },
+  { id: 'video-3-big', mode: 'video', level: 4, name: 'Büyük kamera', rows: ['H', 'mm'], feature: 'camera' },
+  { id: 'video-4-big', mode: 'video', level: 5, name: 'Büyük kamera', rows: ['Hv', 'mm'], feature: 'camera' },
+  { id: 'video-3-tiles', mode: 'video', level: 6, name: 'Büyük kamera', rows: ['H', 'vv'], feature: 'camera' },
+  { id: 'video-4-tiles', mode: 'video', level: 7, name: 'Büyük kamera', rows: ['Hv', 'vv'], feature: 'camera' },
   { id: 'video-5', mode: 'video', level: 4, rows: ['H', 'mmmm'], feature: 'camera' },
   { id: 'video-6-side', mode: 'video', level: 4, rows: ['H'], side: 'mmmmm', feature: 'camera' },
   { id: 'video-8', mode: 'video', level: 4, rows: ['H', 'mmmm', 'mmm'], feature: 'camera' },
@@ -189,8 +191,14 @@ export const ROOM_LAYOUTS: RoomLayout[] = LAYOUT_SPECS.map((s, i) => {
 
 /** A layout's camera tiles (görüntülü yuva). */
 export const cameraCount = (l: RoomLayout) => l.layoutSchema.slots.filter((x) => x.kind === 'video').length;
-/** One big camera, or the whole screen: the usual 360p would look blurred there, so its holder sends 720p. */
-export const hdCamera = (l: RoomLayout | undefined) => !!l?.layoutSchema.tile && cameraCount(l) === 1;
+/**
+ * The lines a camera sends in this layout: what its tile can show. One fills the stage; two to six are half a screen wide
+ * or a third; from seven on the others take the small picture anyway (lib/live/room-cams).
+ */
+export const cameraSize = (l: RoomLayout | undefined): CameraSize => {
+  const cameras = l ? cameraCount(l) : 0;
+  return cameras === 1 ? 720 : cameras >= 2 && cameras <= 6 ? 540 : 360;
+};
 /** The most cameras a room of `level` can have on its stage (0: none yet). */
 export const camerasAt = (level: number) => Math.max(0, ...ROOM_LAYOUTS.filter((l) => l.isEnabled && l.minimumRoomLevel <= level).map(cameraCount));
 

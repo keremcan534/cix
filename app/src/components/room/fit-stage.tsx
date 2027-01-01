@@ -72,10 +72,11 @@ export function FitStage({
   onSwipe,
 }: {
   /**
-   * Sizes the mics for a height; with `like`, in its columns and with faces at most its size. Null: they aren't
+   * Sizes the mics for a height; with `like`, in its columns and with faces at most its size;
+   * `spare`: what the chat can still give (lib/room-split fitMics). Null: they aren't
    * fitted (the mic strip, a team PK) and the stage is as tall as what it holds.
    */
-  fit: ((height: number, like?: Fitted) => Fitted) | null;
+  fit: ((height: number, like?: Fitted, spare?: number) => Fitted) | null;
   /** While a PK is on: the sizes the mics have without it (no board, no points under the names). They keep them. */
   calm?: ((height: number) => Fitted) | null;
   /** The PK's board, under the other boards. Its height, like every board's, is the chat's to give, not the mics'. */

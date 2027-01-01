@@ -1,8 +1,8 @@
 // What follows each letter typed in the room's chat (lib/room-draft): the field, the @ names over it, the send button.
 // Each draws itself; the room around them doesn't.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState, type ComponentProps } from 'react';
-import { Pressable, ScrollView } from 'react-native';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { Pressable, ScrollView, type ScrollViewInstance } from 'react-native';
 
 import { Text, TextInput } from '@/components/text';
 import { Avatar } from '@/components/ui';
@@ -21,10 +21,13 @@ export function DraftField({ draft, ...rest }: { draft: Draft } & Omit<Component
 /** @bahset: while the line ends in "@…", the people it could name (`people`: the mics' and the balcony's; none: not typing). */
 export function DraftMentions({ draft, people, onPick }: { draft: Draft; people: (() => User[]) | null; onPick: (name: string) => void }) {
   const q = useDraft(draft, mentionQuery);
+  const row = useRef<ScrollViewInstance>(null);
+  // As components/mention-picks: a scrolled row goes back to the best match with each letter.
+  useEffect(() => row.current?.scrollTo({ x: 0, animated: false }), [q]);
   const picks = q === null || !people ? [] : mentionPicks(people(), q);
   if (!picks.length) return null;
   return (
-    <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mentionRow}>
+    <ScrollView ref={row} horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mentionRow}>
       {picks.map((u) => (
         <Pressable key={u.id} style={styles.mentionChip} onPress={() => onPick(u.name)} accessibilityRole="button" accessibilityLabel={`${u.name} kişisinden bahset`}>
           <Avatar uri={u.avatar} name={u.name} size={22} />

@@ -15,7 +15,7 @@ import { ActivityIndicator, Linking, PanResponder, Platform, Pressable, View } f
 
 import { Text } from '@/components/text';
 import { showAlert } from '@/lib/alert';
-import { mixWithVoices } from '@/lib/audio-mode';
+import { mixForTake, mixWithVoices } from '@/lib/audio-mode';
 import { useClip } from '@/lib/clip-player';
 import { VOICE_LABEL } from '@/lib/dm-thread';
 import { VOICE_MIN_MS, audioBusy, barsOf, clock, maxMsOf, slidOff, takeTurn } from '@/lib/dm-voice-core';
@@ -23,22 +23,18 @@ import { tapHaptic } from '@/lib/haptics';
 import { shown } from '@/lib/i18n';
 import { voiceAudio } from '@/lib/ios-audio-policy';
 import { useHushRoom } from '@/lib/other-sound';
-import { getSession } from '@/lib/room-session';
-import { tellCut } from '@/lib/voice-cut';
-import { createTake, takeEnd, type Take } from '@/lib/voice-take';
+import { createRoomTake, useLeaveInRoom } from '@/lib/room-take';
+import { tellCut, tellLeft } from '@/lib/voice-cut';
+import { takeEnd, type Take } from '@/lib/voice-take';
 import { makeStyles, useTheme } from '@/theme';
 
 /** Mono AAC at a low bit rate: a minute is about 0.5 MB (the server takes up to 3 MB, media.mjs dmvoice). */
 const PRESET: RecordingOptions = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 48_000, sampleRate: 32_000 };
 
-const inRoom = () => {
-  const room = getSession().session;
-  return !!room && room.status !== 'ended';
-};
-/** Why audio can't be used here now (a room, a call), already told to the person; false when it can. */
+/** Why audio can't be used here now (a call), already told to the person; false when it can. */
 function busy(what: 'record' | 'play') {
-  // A room holds the audio as well: only a call stands in the way of listening.
-  const why = audioBusy(what, inRoom(), what === 'record' ? voiceAudio.held() > 0 : voiceAudio.has('call'));
+  // A room holds the audio as well, but makes way for both (lib/other-sound, lib/room-take).
+  const why = audioBusy(what, voiceAudio.has('call'));
   if (why) showAlert(why.title, why.text);
   return !!why;
 }
@@ -54,6 +50,8 @@ class MicHold {
   starting = false;
   take: Take | null = null;
   done = true;
+  /** The chat was left: a recording still getting ready is dropped. */
+  gone = false;
   tick: ReturnType<typeof setInterval> | null = null;
   on: { begin: () => void; finish: (send: boolean) => void } = { begin: () => {}, finish: () => {} };
   stopTick() {
@@ -61,7 +59,7 @@ class MicHold {
     this.tick = null;
   }
   /** Changes what the press holds (the component never writes the fields itself). */
-  update(p: Partial<Pick<MicHold, 'held' | 'starting' | 'take' | 'done' | 'tick'>>) {
+  update(p: Partial<Pick<MicHold, 'held' | 'starting' | 'take' | 'done' | 'gone' | 'tick'>>) {
     Object.assign(this, p);
   }
   setHandlers(on: MicHold['on']) {
@@ -120,6 +118,7 @@ export function VoiceHoldMic({
   const recorder = useAudioRecorder(PRESET);
   const maxMs = maxMsOf(seconds);
   const [hold] = useState(() => new MicHold());
+  const [recording, setRecording] = useState(false);
 
   const finish = async (send: boolean) => {
     const take = hold.take;
@@ -130,6 +129,7 @@ export function VoiceHoldMic({
     const slid = hold.slid;
     const end = await take.stop();
     hold.update({ starting: false });
+    setRecording(false);
     onState(null);
     if (!send || slid) return;
     const what = takeEnd(end, VOICE_MIN_MS);
@@ -169,14 +169,16 @@ export function VoiceHoldMic({
       ]);
     }
     if (!hold.held) return onTap();
-    const take = createTake(recorder, mixWithVoices);
+    const take = createRoomTake(recorder, mixForTake);
     try {
       await take.start();
     } catch {
       hold.update({ held: false });
       return showAlert('Kayıt başlamadı', 'Mikrofon şu an kullanılamıyor. Başka bir uygulama kullanıyorsa kapatıp tekrar dene.');
     }
+    if (hold.gone) return void take.stop();
     hold.update({ take, done: false });
+    setRecording(true);
     tapHaptic();
     onState({ ms: 0, maxMs, slid: hold.slid });
     hold.update({ tick: setInterval(() => {
@@ -196,17 +198,23 @@ export function VoiceHoldMic({
     hold.setHandlers({ begin: () => void begin(), finish: (send) => void finish(send) });
   });
   // Leaving the chat mid-recording drops it.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    hold.update({ gone: false });
+    return () => {
       hold.stopTick();
+      hold.update({ gone: true });
       if (!hold.done) {
         const take = hold.take;
         hold.update({ done: true, take: null });
         void take?.stop();
       }
-    },
-    [hold, recorder],
-  );
+    };
+  }, [hold, recorder]);
+  useLeaveInRoom(recording, () => {
+    if (hold.done) return;
+    void finish(false);
+    tellLeft();
+  });
 
   return (
     <View
