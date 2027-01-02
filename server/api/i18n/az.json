@@ -1,5 +1,8 @@
 {
  "1. koltukta biri oturuyor, yerinde kaldı; boş bir mikrofona geçebilirsin": "1-ci yerdə kimsə oturur və yerində qaldı; boş mikrofona keçə bilərsən",
+ "Bunu sen istemediysen hemen Destek’e yaz.": "Bunu sən istəməmisənsə, dərhal Dəstəyə yaz.",
+ "Destek ekibi, sonu {0} olan telefon numarasıyla hesabına girilebilmesini sağladı.": "Dəstək komandası sonu {0} olan telefon nömrəsi ilə hesabına daxil olmağı mümkün etdi.",
+ "Hesabına telefonla giriş tanımlandı": "Hesabına telefonla giriş əlavə edildi",
  "\"{0}\" odası şimdi açık": "\"{0}\" otağı indi açıqdır",
  "#{0} numaralı talebine yanıt geldi": "#{0} nömrəli sorğuna cavab gəldi",
  "#{0} numaralı talebine {1} yanıt geldi. Destek › Taleplerim’den okuyabilirsin.": "#{0} nömrəli sorğuna {1} cavab gəldi. Dəstək › Sorğularım bölməsindən oxuya bilərsən.",
@@ -582,6 +585,7 @@
  "Bu mücadele yok": "Bu yarış yoxdur",
  "Bu mücadeleye itiraz edildi; yönetim inceliyor": "Bu yarışa etiraz edilib; rəhbərlik araşdırır",
  "Bu numara başka bir hesaba bağlı": "Bu nömrə başqa hesaba bağlıdır",
+ "Bu numara başka bir hesap için tanımlandı ve kodun girilmesi bekleniyor": "Bu nömrə başqa hesab üçün təyin edilib və kodun daxil edilməsi gözlənilir",
  "Bu numara başka birinde": "Bu nömrə başqasındadır",
  "Bu numara zaten doğrulanmış": "Bu nömrə artıq təsdiqlənib",
  "Bu numarada kimse yok: numarayı kontrol et": "Bu nömrədə heç kim yoxdur: nömrəni yoxla",

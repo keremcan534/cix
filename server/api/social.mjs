@@ -316,6 +316,7 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM phone_claims WHERE user_id = $1', [id]);
     await c.query('DELETE FROM auth_identities WHERE user_id = $1', [id]);
     await c.query('DELETE FROM user_passwords WHERE user_id = $1', [id]);
+    await c.query('DELETE FROM phone_logins WHERE user_id = $1', [id]);
     await leaveNow(c, id);
     await c.query('DELETE FROM follows WHERE follower = $1 OR followee = $1', [id]);
     await c.query('DELETE FROM blocks WHERE blocker = $1 OR blocked = $1', [id]);

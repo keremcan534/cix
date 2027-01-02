@@ -26,6 +26,7 @@ import { live } from './live-settings.mjs';
 import { installSourceOf } from './install-source-rules.mjs';
 import { heartView, relLevelTable } from './relationship-rules.mjs';
 import { verifyStateOf } from './verify.mjs';
+import { maskedEmail, maskedPhone } from './phone-login.mjs';
 
 const no = (v) => (v === null || v === undefined ? null : String(v));
 const iso = (t) => (t ? new Date(t).toISOString() : null);
@@ -61,16 +62,17 @@ export function roomStandingOf(xp, docs = docsNow()) {
 /** Store purchase platforms as the panel names them (purchases.platform). */
 const PLATFORM = { android: 'google', ios: 'apple', web: 'web', test: 'test' };
 
-async function cardOf(id) {
+/** `full`: the panel's Süper yönetici, who reads the sign-in address and number whole; the others see them masked. */
+async function cardOf(id, full) {
   const u = (await db.query('SELECT * FROM users WHERE id = $1', [id])).rows[0];
   if (!u || u.deleted_at) throw new HttpError(404, 'Kullanıcı bulunamadı');
   const one = (sql, args = [id]) => db.query(sql, args).then((r) => r.rows[0] ?? null);
   const all = (sql, args = [id]) => db.query(sql, args).then((r) => r.rows);
   const docs = docsNow();
-  const [seen, signIn, room, agency, ownAgency, family, rel, bonds, sub, lots, diamonds, purchases, points, transfers, sanctions, sanctionCount, rank, vip, verify, source] = await Promise.all([
+  const [seen, signIn, room, agency, ownAgency, family, rel, bonds, sub, lots, diamonds, purchases, points, transfers, sanctions, sanctionCount, rank, vip, verify, source, grant] = await Promise.all([
     // Sessions go when an account is banned or signs out; its devices' rows (device_accounts) keep the time too.
     one(`SELECT greatest((SELECT max(last_seen_at) FROM sessions WHERE user_id = $1), (SELECT max(last_seen_at) FROM device_accounts WHERE user_id = $1)) AS at`),
-    one(`SELECT coalesce((SELECT array_agg(i.provider ORDER BY i.provider) FROM auth_identities i WHERE i.user_id = $1), '{}') AS list`),
+    all('SELECT provider, email FROM auth_identities WHERE user_id = $1 ORDER BY provider'),
     one('SELECT r.id, r.title, r.closed_at FROM rooms r WHERE r.owner = $1 ORDER BY (r.closed_at IS NULL) DESC, r.created_at DESC LIMIT 1'),
     one(`SELECT a.name, a.code, s.method, s.joined_at FROM agency_streamers s JOIN agencies a ON a.id = s.agency_id
           WHERE s.streamer_id = $1 AND s.ended_at IS NULL ORDER BY s.joined_at DESC LIMIT 1`),
@@ -102,6 +104,7 @@ async function cardOf(id) {
     monthOf(db, u),
     verifyStateOf(id, u),
     installSourceOf(db, id),
+    one('SELECT used_at IS NOT NULL AS on, phone, expires_at FROM phone_logins WHERE user_id = $1 AND (used_at IS NOT NULL OR expires_at > now())'),
   ]);
   const both = points.get(id) ?? { wealth: 0, charm: 0 };
   const tier = rank.tier ? docs.noble.levels.find((l) => l.level === Number(rank.tier)) : null;
@@ -124,7 +127,14 @@ async function cardOf(id) {
       // The birth date (users.birth_date is a date) and the age the app shows; the panel corrects it (admin.mjs).
       birthDate: dayOf(u.birth_date),
       age: u.birth_date ? ageOf(u.birth_date) : null,
-      signIn: [...(signIn?.list ?? []), ...(u.phone ? ['phone'] : [])],
+      signIn: [...signIn.map((x) => x.provider), ...(u.phone ? ['phone'] : [])],
+      // Hangi adresle girdiği (owners, 1 Jan 2027: support tells someone who reset their phone which account to pick).
+      signInWays: [
+        ...signIn.map((x) => ({ way: x.provider, address: full ? x.email : maskedEmail(x.email) })),
+        ...(u.phone ? [{ way: 'phone', address: full ? u.phone : maskedPhone(u.phone) }] : []),
+      ],
+      // Telefonla giriş tanımla (phone-login.mjs): on once a code proved the number; before that the number and its last day.
+      phoneLogin: { on: !!grant?.on, phone: full ? (grant?.phone ?? null) : maskedPhone(grant?.phone), until: grant && !grant.on ? iso(grant.expires_at) : null },
       createdAt: iso(u.created_at),
       // Where the install came from, as Google Play said it at the sign-up (install-source.mjs); null: not known.
       source: source && { ...source, at: iso(source.at) },
@@ -173,6 +183,6 @@ export const userCardRoutes = {
   async 'GET /api/admin/users/card'(req, url) {
     const me = await auth(req);
     if (me.role !== 'admin') throw new HttpError(403, 'Yönetici hesabı gerekli');
-    return cardOf(userId(url.searchParams.get('id')));
+    return cardOf(userId(url.searchParams.get('id')), me.panel?.role === 'super_admin');
   },
 };
