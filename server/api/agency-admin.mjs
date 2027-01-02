@@ -71,6 +71,7 @@ import {
   unlinkStreamer,
 } from './agency-ops.mjs';
 import { endAllOf, endForOwner, toldOwner } from './agency-assistants.mjs';
+import { assistantJobs } from './agency-assistants-admin.mjs';
 import { applyTier, calcPending, runPerformance } from './agency-perf.mjs';
 import { PLAY_PAYOUT, insertAgency, payToView, playMoneyOn } from './agency.mjs';
 import { ownAccounts, panelDetail } from './panel.mjs';
@@ -326,6 +327,7 @@ export async function runJobs(now = new Date(), { fullBackfill = false } = {}) {
     }
   });
   await step('leaves', async () => Object.assign(out, await leaveJobs(s)));
+  await step('assistants', async () => Object.assign(out, await assistantJobs(s)));
   await step('expired', async () => {
     out.expired = (await db.query("UPDATE agency_transfers SET status = 'cancelled', decided_at = now(), decision_note = 'Süresi doldu' WHERE status = 'pending' AND created_at < now() - make_interval(days => greatest(30, $1::int + 1))", [s.transfer_policy.decision_days])).rowCount;
   });

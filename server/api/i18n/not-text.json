@@ -533,5 +533,15 @@
  "Şüpheli: hediye İDP alt sınırı",
  "Şüpheli: hediyeden gelen İDP payı",
  "şehir",
- "“{0}” adında iki paket var; her paketin adı ayrı olmalı"
+ "“{0}” adında iki paket var; her paketin adı ayrı olmalı",
+ "Bu asistanlık bulunamadı ya da zaten sona ermiş",
+ "Bu ID’nin bir ajansı yok.",
+ "Bu ID’de bir hesap yok.",
+ "Bu asistanlık zaten sona ermiş",
+ "Bu kişi zaten bu ajansın asistanı ya da teklifi cevap bekliyor.",
+ "Ajansın {0} asistan yeri de dolu.",
+ "Bu kişi bu hafta bu ajansın asistanlığından çıkarıldı. Pazartesiden itibaren yeniden eklenebilir.",
+ "{0} bu hafta bu ajansın teklifini reddetti. Pazartesiden itibaren yeniden teklif gönderilebilir.",
+ "{0} kişisine bu hafta {1} teklif gitti. Pazartesiden itibaren yeniden teklif gönderilebilir.",
+ "Cevap süresi (gün)"
 ]
