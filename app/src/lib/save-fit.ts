@@ -1,7 +1,7 @@
 // The device save (lib/persist) is one value; Android's storage can't read a value back above about 2 MB (and
 // the whole store stops at 6 MB), and a value that can't be read starts the app signed out with every setting
 // gone. So the save is kept well under that: when it is too big, the chats in it are cut down (live chats are on
-// the server, and opening one reads its newest messages again). Pure, so the tests can run it.
+// the server: a chat left out comes back with the list, and its older messages as it is scrolled up). Pure, so the tests can run it.
 
 /** The save's largest size in characters (a Turkish letter is 2 bytes, so this stays far under 2 MB). */
 export const SAVE_LIMIT = 600_000;

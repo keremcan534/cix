@@ -37,7 +37,32 @@ export type ServerDm = {
 };
 /** The card of a server message's event, or undefined. */
 const eventCard = (d: ServerDm) => (d.event && Number.isSafeInteger(d.event.id) ? { event: { id: d.event.id, title: d.event.title ?? 'Etkinlik', startsAt: d.event.startsAt ?? null } } : null);
-export type ThreadSync = { peer: string; after: number; hidden?: readonly number[] };
+export type ThreadSync = {
+  peer: string;
+  after: number;
+  hidden?: readonly number[];
+  /** What was deleted on this phone for good: single messages, and a whole chat up to an id. Kept under `after` too, since the older pages and a chat coming back to the phone would bring it again. */
+  gone?: Gone;
+  /** An older page (the chat was scrolled up): messages above the oldest one here come in too. */
+  older?: boolean;
+  /** More came than one sync reads: the lines here older than this id leave, and come again as the chat is scrolled up, so no gap stays in the middle. */
+  from?: number;
+};
+export type Gone = { upTo?: number; ids?: readonly number[] };
+/** Whether message `id` was deleted on this phone. */
+export const isGone = (g: Gone | undefined, id: number) => id <= (g?.upTo ?? 0) || !!g?.ids?.includes(id);
+/** Single messages kept as deleted per chat, the newest ones. */
+const GONE_MAX = 1000;
+/** `g` with these deleted as well; `whole`: the chat itself, everything up to its newest one. The same object when nothing is new. */
+export function addGone(g: Gone, sids: readonly (number | undefined)[], whole = false): Gone {
+  const fresh = sids.filter((id): id is number => id !== undefined && !isGone(g, id));
+  if (!fresh.length) return g;
+  if (whole) {
+    const upTo = Math.max(...fresh, g.upTo ?? 0);
+    return { upTo, ids: (g.ids ?? []).filter((id) => id > upTo) };
+  }
+  return { ...g, ids: [...new Set([...(g.ids ?? []), ...fresh])].sort((a, b) => a - b).slice(-GONE_MAX) };
+}
 const SOURCES = ['auto_streamer', 'auto_opener', 'quick_reply'];
 /** A follow's line (newer servers, server/api/social.mjs): "X seni takip etti", drawn as a note, not a message. */
 const followOf = (d: ServerDm) => (d.source === 'follow' ? { follow: true as const } : null);
@@ -132,13 +157,17 @@ function inPlace(list: ChatMessage[]) {
  * text and gets the server id instead of a second copy. Also marks my messages the other person has read.
  * `incoming` counts the other person's messages that were added.
  */
-export function mergeThread(local: readonly ChatMessage[], server: readonly ServerDm[], sync: ThreadSync) {
+export function mergeThread(local: readonly ChatMessage[], server: readonly ServerDm[], sync: ThreadSync, absent = false) {
   const hidden = new Set(sync.hidden ?? []);
-  const out = local.slice();
+  const from = sync.from ?? 0;
+  const out = local.filter((m) => m.sid === undefined || m.sid >= from);
+  // A settled message this phone doesn't have was deleted here, except above the oldest one it has (the phone keeps only
+  // the newest lines) and in a chat it doesn't have at all (`absent`: the save had no room for it, lib/save-fit).
+  const top = absent ? Infinity : sync.older ? Math.min(...out.map((m) => m.sid ?? Infinity)) : 0;
   const known = new Map<number, number>();
   out.forEach((m, i) => m.sid !== undefined && known.set(m.sid, i));
   let incoming = 0;
-  let changed = false;
+  let changed = out.length !== local.length;
   let late = false;
   const drop = new Set<number>();
   for (const d of [...server].sort((a, b) => a.id - b.id)) {
@@ -167,12 +196,13 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
       }
       continue;
     }
-    if (hidden.has(d.id)) continue;
+    if (hidden.has(d.id) || isGone(sync.gone, d.id)) continue;
     const mine = isMine(d, sync.peer);
     // Settled before, so deleted here since. But theirs that the server still has as unread was never on this screen:
     // it got lost on the way in, and it comes in now, in its place.
     const lost = d.id <= sync.after && !mine && d.readAt === null;
-    if (d.id <= sync.after && !lost) continue;
+    const old = d.id <= sync.after && d.id < top;
+    if (d.id <= sync.after && !lost && !old) continue;
     if (goneForMe(d, mine)) continue;
     const seen = mine && d.readAt ? { read: true } : null;
     // My message still waiting for its answer, else one whose send failed without an answer (the server may have
@@ -195,9 +225,10 @@ export function mergeThread(local: readonly ChatMessage[], server: readonly Serv
     } else {
       out.push({ id: `s${d.id}`, fromMe: mine, text: textOf(d, mine), time: clockOf(d.createdAt), at: d.createdAt, sid: d.id, ...(d.image && { image: d.image }), ...voiceOf(d), ...eventCard(d), ...sourceOf(d), ...giftOf(d), ...followOf(d), ...missedOf(d), ...readyOf(d), ...replyOf(d, sync.peer), ...retractedOf(d), ...paidOf(d), ...cardOf(d), ...shopGiftOf(d), ...seen });
       known.set(d.id, out.length - 1);
-      if (!mine) incoming++;
+      // An older line that was read already is history, not news.
+      if (!mine && (!old || lost)) incoming++;
     }
-    if (lost) late = true;
+    if (lost || old) late = true;
     changed = true;
   }
   const kept = drop.size ? out.filter((_, i) => !drop.has(i)) : out;
@@ -242,7 +273,7 @@ export function newestFirst(list: Conversation[]): Conversation[] {
 export function applyThread(list: Conversation[], userId: string, server: readonly ServerDm[], sync: ThreadSync, unread: number | null): Conversation[] {
   const i = list.findIndex((c) => c.userId === userId);
   const conv = i >= 0 ? list[i] : undefined;
-  const r = mergeThread(conv?.messages ?? [], server, sync);
+  const r = mergeThread(conv?.messages ?? [], server, sync, !conv);
   const local = conv?.unread ?? 0;
   const count = unread === null ? local + r.incoming : !conv || r.incoming > 0 ? unread : Math.min(local, unread);
   if (!conv) return r.messages.length ? newestFirst([{ id: `c-${userId}`, userId, messages: r.messages, unread: count }, ...list]) : list;

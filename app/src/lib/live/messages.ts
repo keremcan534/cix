@@ -13,7 +13,7 @@ import * as api from '@/lib/api';
 import { isContactBlocked } from '@/lib/contact-filter';
 import { LINE_REPORT_REASONS, dmReportBody } from '@/lib/line-report';
 import type { PickedImage } from '@/lib/live/profile';
-import { hideIds, listRead, settle, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
+import { addGone, hideIds, isGone, listRead, settle, type Gone, type ServerDm, type ThreadSync } from '@/lib/dm-thread';
 import { markChatOpen } from '@/lib/open-chat';
 import { rideSave } from '@/lib/persist';
 import { noteRefusal } from '@/lib/sanctions';
@@ -26,6 +26,7 @@ import { forgetPresence, notePresence, parsePresence, presenceFields } from '@/l
 
 const SEEN_KEY = 'similarclub:dm-seen';
 const HIDDEN_KEY = 'similarclub:dm-hidden';
+const GONE_KEY = 'similarclub:dm-gone';
 /** GET /api/messages page size (server/api/messages.mjs). */
 const PAGE = 50;
 /** An open chat reads its thread this often while the live line is down (nothing tells it of a new message then). */
@@ -36,14 +37,14 @@ const THREAD_MS = 3_000;
  */
 const THREAD_LINE_MS = 30_000;
 
-type Saved = { seen: Record<string, number>; hidden: Record<string, number[]> };
+type Saved = { seen: Record<string, number>; hidden: Record<string, number[]>; /** What was deleted here for good (lib/dm-thread Gone). */ gone: Record<string, Gone> };
 let saved: Saved | null = null;
 /**
  * What the disk has. "Seen" goes there only after the chats it speaks of (lib/persist rideSave): written first, an app
  * closed in between (a message read in the background, where the timer of the chats' save stands still) came back with
  * the message marked as in but not in the chat, and never asked for it again (the owners' screenshots, 19 Dec 2026).
  */
-let disk: Saved = { seen: {}, hidden: {} };
+let disk: Saved = { seen: {}, hidden: {}, gone: {} };
 /**
  * Chats where a message changed without a newer one coming (the live line's message_unsent: a message taken back):
  * the next list read reads each of them again, whatever chat is open.
@@ -63,20 +64,21 @@ function record<T>(raw: string | null): Record<string, T> {
 async function load(): Promise<Saved> {
   if (saved) return saved;
   try {
-    const [seen, hidden] = await Promise.all([AsyncStorage.getItem(SEEN_KEY), AsyncStorage.getItem(HIDDEN_KEY)]);
-    saved = { seen: record<number>(seen), hidden: record<number[]>(hidden) };
+    const [seen, hidden, gone] = await Promise.all([AsyncStorage.getItem(SEEN_KEY), AsyncStorage.getItem(HIDDEN_KEY), AsyncStorage.getItem(GONE_KEY)]);
+    saved = { seen: record<number>(seen), hidden: record<number[]>(hidden), gone: record<Gone>(gone) };
     disk = copyOf(saved);
   } catch {
-    saved = { seen: {}, hidden: {} };
+    saved = { seen: {}, hidden: {}, gone: {} };
   }
   return saved;
 }
-const copyOf = (s: Saved): Saved => ({ seen: { ...s.seen }, hidden: { ...s.hidden } });
+const copyOf = (s: Saved): Saved => ({ seen: { ...s.seen }, hidden: { ...s.hidden }, gone: { ...s.gone } });
 function write(s: Saved) {
   disk = s;
   void AsyncStorage.multiSet([
     [SEEN_KEY, JSON.stringify(s.seen)],
     [HIDDEN_KEY, JSON.stringify(s.hidden)],
+    [GONE_KEY, JSON.stringify(s.gone)],
   ]).catch(() => {});
 }
 /** "Seen" or the hidden ids moved since the disk's copy. */
@@ -91,15 +93,17 @@ rideSave(() => {
     write(s);
   };
 });
-const syncOf = (s: Saved, peer: string): ThreadSync => ({ peer, after: s.seen[peer] ?? 0, hidden: s.hidden[peer] ?? [] });
+const syncOf = (s: Saved, peer: string): ThreadSync => ({ peer, after: s.seen[peer] ?? 0, hidden: s.hidden[peer] ?? [], gone: s.gone[peer] });
+/** `sync` with what is deleted by now: a chat or message deleted while the server was being read stays deleted. */
+const stillGone = (sync: ThreadSync): ThreadSync => ({ ...sync, gone: saved?.gone[sync.peer] ?? sync.gone });
 
 const readTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** Signed out: the next account on this phone reads its chats from the server again. */
 export function forgetSeen() {
   gen++;
-  saved = { seen: {}, hidden: {} };
-  disk = { seen: {}, hidden: {} };
+  saved = { seen: {}, hidden: {}, gone: {} };
+  disk = { seen: {}, hidden: {}, gone: {} };
   moved = false;
   changed.clear();
   readTimers.forEach(clearTimeout);
@@ -107,7 +111,7 @@ export function forgetSeen() {
   forgetAutoChat();
   forgetGiftFx();
   forgetPresence();
-  void AsyncStorage.multiRemove([SEEN_KEY, HIDDEN_KEY]).catch(() => {});
+  void AsyncStorage.multiRemove([SEEN_KEY, HIDDEN_KEY, GONE_KEY]).catch(() => {});
 }
 
 /**
@@ -209,7 +213,7 @@ async function syncPeer(peer: string, app: Inbox, unread: number | null) {
   let rows = await page(peer);
   const all = [...rows];
   // More new messages than one page since the last sync: read back to the last settled one. A first sync (after
-  // signing in) takes the newest page only.
+  // signing in) takes the newest page only; the older ones come as the chat is scrolled up (olderDms).
   for (let n = 0; sync.after > 0 && rows.length >= PAGE && n < 4; n++) {
     const oldest = Math.min(...rows.map((m) => m.id));
     if (oldest <= sync.after) break;
@@ -217,7 +221,10 @@ async function syncPeer(peer: string, app: Inbox, unread: number | null) {
     all.push(...rows);
   }
   if (g !== gen || !myServerId()) return;
-  app.importDms(toLocal(peer), all, sync, unread);
+  // Still not down to the settled one: the chat starts from the oldest line read, with no gap under it.
+  const oldest = Math.min(...all.map((m) => m.id));
+  const gap = sync.after > 0 && rows.length >= PAGE && oldest > sync.after;
+  app.importDms(toLocal(peer), all, stillGone(gap ? { ...sync, from: oldest } : sync), unread);
   const next = settle(sync, all);
   // Written only when it moved: an open chat is read again and again with nothing new.
   if (next.after === sync.after && sameIds(next.hidden, sync.hidden)) return;
@@ -274,6 +281,32 @@ export function syncThread(userId: string, app: Inbox) {
   return job;
 }
 
+/** Pages one scroll reads at most when everything on them was deleted here. */
+const OLDER_PAGES = 5;
+/**
+ * The page before message `before` of a chat (the phone keeps only the newest ones; the server has them all), put above
+ * what the phone has. Returns where the next one starts, and whether the chat's beginning was reached. Throws when the
+ * server can't be read.
+ */
+export function olderDms(userId: string, app: Inbox, before?: number): Promise<{ before?: number; end: boolean }> {
+  const peer = toServer(userId);
+  if (!isLiveUser(userId) || !peer || !myServerId()) return Promise.resolve({ before, end: true });
+  return serial(async () => {
+    const g = gen;
+    const sync = syncOf(await load(), peer);
+    let at = before;
+    for (let n = 0; n < OLDER_PAGES; n++) {
+      const rows = await page(peer, at);
+      if (g !== gen || !myServerId() || !rows.length) return { before: at, end: true };
+      at = Math.min(...rows.map((m) => m.id));
+      app.importDms(toLocal(peer), rows, stillGone({ ...sync, older: true }), null);
+      if (rows.length < PAGE) return { before: at, end: true };
+      if (rows.some((m) => !isGone(sync.gone, m.id))) break;
+    }
+    return { before: at, end: false };
+  });
+}
+
 /** What the live line says changed in my chat with `peer`: a message, its reading, a gift, a reward, a follow line. */
 const THREAD_NEWS = ['message', 'message_read', 'gift', 'message_unsent', 'message_opened', 'follow'];
 const threadNews = (e: { type: string; from?: unknown; to?: unknown }, peer: string | null) =>
@@ -314,18 +347,21 @@ export function useLiveThread(userId: string, app: Inbox) {
   }, [userId]);
 }
 
-/** Deleted on this phone: a sync doesn't bring these server messages back (the server keeps its copy). */
-export async function hideDms(userId: string, sids: readonly (number | undefined)[]) {
+/** Deleted on this phone: a sync doesn't bring these server messages back (the server keeps its copy). `whole`: the chat itself. */
+export async function hideDms(userId: string, sids: readonly (number | undefined)[], whole = false) {
   const peer = toServer(userId);
   if (!isLiveUser(userId) || !peer) return;
   const s = await load();
   const was = syncOf(s, peer).hidden;
   const hidden = hideIds(syncOf(s, peer), sids);
-  // Nothing new to hide (already seen, or hidden before): nothing to write.
-  if (sameIds(hidden, was)) return;
+  const had = s.gone[peer] ?? {};
+  const gone = addGone(had, sids, whole);
+  // Nothing new to hide (deleted before): nothing to write.
+  if (sameIds(hidden, was) && gone === had) return;
   s.hidden[peer] = hidden;
+  s.gone[peer] = gone;
   // At once, beside the "seen" the disk has: those it still holds for this chat stay hidden too.
-  write({ seen: disk.seen, hidden: { ...disk.hidden, [peer]: [...new Set([...(disk.hidden[peer] ?? []), ...hidden])] } });
+  write({ seen: disk.seen, hidden: { ...disk.hidden, [peer]: [...new Set([...(disk.hidden[peer] ?? []), ...hidden])] }, gone: { ...disk.gone, [peer]: gone } });
 }
 
 /** A chat with a real person was read here: the server hears it shortly after (one call for a burst of reads). */

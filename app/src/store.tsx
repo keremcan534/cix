@@ -395,7 +395,7 @@ export const now = () => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 const uid = () => String(Date.now() + Math.random());
-/** Messages kept on the phone per chat; older ones drop off the saved copy (the server keeps real chats). */
+/** Messages kept on the phone per chat; older ones drop off the saved copy (the server has them: lib/live/messages olderDms). */
 const MAX_SAVED_MESSAGES = 200;
 /** The demo's sample notices (store defaults below); a live build never shows them. */
 const DEMO_NOTICE_IDS = ['n1', 'n2', 'n3'];
@@ -1549,7 +1549,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
     },
     deleteConversation: (userId) => {
       const c = conversations.find((x) => x.userId === userId);
-      if (c) void hideDms(userId, c.messages.map((m) => m.sid));
+      if (c) void hideDms(userId, c.messages.map((m) => m.sid), true);
       const peer = liveMode() ? toServer(userId) : null;
       if (peer) void serverDeleteChats([peer]).catch(() => {});
       setConversations((prev) => prev.filter((x) => x.userId !== userId));
@@ -1561,7 +1561,7 @@ function StateProvider({ children, initial: s, onReset }: { children: ReactNode;
         for (let i = 0; i < peers.length; i += 200) await serverDeleteChats(peers.slice(i, i + 200));
       }
       const gone = new Set(userIds);
-      for (const c of conversations) if (gone.has(c.userId)) void hideDms(c.userId, c.messages.map((m) => m.sid));
+      for (const c of conversations) if (gone.has(c.userId)) void hideDms(c.userId, c.messages.map((m) => m.sid), true);
       setConversations((prev) => prev.filter((x) => !gone.has(x.userId)));
       setChatPins((p) => dropKeys(p, userIds));
     },
