@@ -120,13 +120,19 @@ describe('Mesajda fotoğraf', () => {
     assert.equal((await send(other.session, star.user.id, photo(other)))[0], 403, 'takip bitince kapanır');
   });
 
-  test('erkek ile kadın: karşılıklı takip yetmez, sıcaklık seviyesi 3 gerekir; kadın yayıncı olsun olmasın', async () => {
+  test('erkek ile kadın: karşılıklı takip yetmez, sıcaklık seviyesi 3 gerekir; yalnız onaylı kadın yayıncı erkeğe beklemeden gönderir', async () => {
     for (const streamer of [true, false]) {
       const man = await person('Takipli Erkek', 'Erkek');
       const woman = await person('Takipli Kadın', 'Kadın', streamer);
       await follow(man, woman);
       await follow(woman, man);
-      for (const [from, to] of [[man, woman], [woman, man]]) {
+      if (streamer) {
+        const hers = await pair(woman.session, man.user.id);
+        assert.deepEqual([hers.photo, hers.heart.photoAt], [{ open: true, why: null }, 0], 'yayıncıya seviye sorulmaz');
+        assert.ok(hers.paidPhoto > 0, 'özel fotoğraf ayrıca durur');
+        assert.ok((await ok(send(woman.session, man.user.id, photo(woman)), 'yayıncının ücretsiz fotoğrafı')).message.image);
+      }
+      for (const [from, to] of streamer ? [[man, woman]] : [[man, woman], [woman, man]]) {
         const p = await pair(from.session, to.user.id);
         assert.deepEqual([p.mutual, p.photo.open, p.heart.photoAt], [true, false, 3], `yayıncı: ${streamer}`);
         const [st, j] = await send(from.session, to.user.id, photo(from));
@@ -144,7 +150,9 @@ describe('Mesajda fotoğraf', () => {
     const own = await pair(admin.session, lady.user.id);
     assert.deepEqual([own.photo, own.heart.photoAt], [{ open: true, why: null }, 0], 'yönetici takipsiz de gönderir');
     assert.ok((await ok(send(admin.session, lady.user.id, photo(admin)), 'yönetici fotoğrafı')).message.image);
-    assert.equal((await send(lady.session, admin.user.id, photo(lady)))[0], 403, 'karşı tarafa açılmaz');
+    // A streamer writes to a man with no follow at all.
+    const stranger = await person('Takipsiz Erkek', 'Erkek');
+    assert.ok((await ok(send(lady.session, stranger.user.id, photo(lady)), 'takipsiz erkeğe')).message.image);
     await q("UPDATE users SET role = 'moderator' WHERE id = $1", [admin.user.id]);
     assert.equal((await send(admin.session, lady.user.id, photo(admin)))[0], 403, 'moderatöre açılmaz');
     // Someone who hasn't said their gender doesn't get round it.

@@ -386,8 +386,10 @@ describe('Birebir arama', () => {
     await q("UPDATE users SET created_at = now() - interval '10 days' WHERE id = $1", [held.user.id]);
     assert.equal((await pair(held.session, man.user.id)).meStreamer, true, 'merkezin tuttuğu yayıncı');
     assert.deepEqual(await open(held), [false, false], 'ajansı yok, onaylı değil');
-    // Photos keep their level, and what he chose stands.
-    assert.equal((await pair(star.session, man.user.id)).photo.open, false);
+    // Her photos to him open with it (owners, 2 Jan 2027), his to her keep the level; what he chose stands.
+    assert.equal((await pair(star.session, man.user.id)).photo.open, true);
+    assert.equal((await pair(man.session, star.user.id)).photo.open, false);
+    for (const who of [pending, closed, held]) assert.equal((await pair(who.session, man.user.id)).photo.open, false, 'onaylı olmayan yayıncı');
     await ok(call('PATCH', '/api/me/privacy', { callsFrom: 'nobody' }, man.session), 'kimse arayamaz');
     assert.deepEqual(await open(star), [false, false], 'erkeğin kendi seçimi geçerli');
     assert.equal((await ring(star.session, man.user.id))[0], 403);

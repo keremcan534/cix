@@ -9062,7 +9062,7 @@
  "Ücretli fotoğraf": "Paid photo",
  "Ücretli fotoğraf, {0} jeton, açmak için dokun": "Paid photo, {0} {0|coin|coins}, tap to open",
  "Ücretli fotoğrafın süresi doldu": "The paid photo has expired",
- "Ücretli gönder · {0} jeton": "Send paid · {0} {0|coin|coins}",
+ "Özel fotoğraf gönder · {0} elmas kazan": "Send private photo · earn {0} {0|diamond|diamonds}",
  "Ücretli hediyede jeton bekletilir; reddedilir, geri alınır ya da süresi dolarsa hesabına döner.": "With a paid gift, the coins are held; if it's declined, withdrawn or expires, they return to your account.",
  "Ücretli içerikte fiyat 0’dan büyük olmalı.": "The price of paid content must be greater than 0.",
  "Ücretli oda süslemesi aldı": "Bought paid room decor",

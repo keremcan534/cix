@@ -545,7 +545,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 9–12 | Eşleşme (3 hak, 58 saniye, ücretler) | Çalışıyor. Ücretsiz eşleşme süresi dolunca kesilir. Erkek, ajans ya da aile sahibi olsa da öder (6 Aralık 2026) | İki karşı cinsten hesap aynı anda aramada olmalı |
 | 13 | Birebir: mesaj, sesli/görüntülü arama | Kurulum bekliyor | Uygulama kapalıyken arama çalması Firebase dosyaları girilince açılır |
 | 14, 16–18 | Ücretler, karşılıklı takipte mesaj ücretsiz | Çalışıyor | Ücretler sadece onaylı ajans yayıncısıyla konuşunca görünür. Yönetim panelinden değişir |
-| 15 | Kalp seviyesiyle arama açılması | Telefonda denenmeli | Arama kilitleri çalışıyor. Mesajda fotoğraf depo kurulunca açıldı: iki kadın ya da iki erkek arasında karşılıklı takip yeter (biri yayıncıysa sıcaklık Lv.3 de açar); erkek ile kadın arasında takip yetmez, sıcaklık Lv.3 gerekir; yönetici ve Coins Bank hesabı herkese gönderir (30 Aralık 2026) |
+| 15 | Kalp seviyesiyle arama açılması | Telefonda denenmeli | Arama kilitleri çalışıyor. Mesajda fotoğraf depo kurulunca açıldı: iki kadın ya da iki erkek arasında karşılıklı takip yeter (biri yayıncıysa sıcaklık Lv.3 de açar); erkek ile kadın arasında takip yetmez, sıcaklık Lv.3 gerekir; onaylı kadın yayıncı erkeğe seviye beklemeden gönderir (2 Ocak 2027); yönetici ve Coins Bank hesabı herkese gönderir (30 Aralık 2026) |
 | 19 | Mesajda hediye | Çalışıyor | Yeni APK'da animasyonu iki tarafta da oynar (Güncelleme 7); telefonda denenmeli |
 | 20 | Ayarlar'da sürüm ve güncelleme | Çalışıyor | |
 | 21 | Oda sesi kapat düğmesi | Çalışıyor | |
@@ -631,7 +631,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 - **Geri al:** Kendi mesajına basılı tutup gönderdikten sonraki 2 dakika içinde "Geri al" denebilir. Bu, yazı ve ücretsiz fotoğraf için geçerli; iki tarafta da "Bu mesaj geri alındı" görünür. Mesaj moderasyon için sunucuda saklanır.
   - Ücreti ödenmiş mesaj geri alınamaz. Bunlar: erkeğin yayıncıya attığı ücretli mesaj, yayıncının bu mesaja kazanç getiren cevabı ve açılmış ücretli fotoğraf.
   - Eski APK, mesajı geri alınmadan önce almışsa mesajı görmeye devam eder. Telefona gelen bildirim de geri alınamaz.
-- **Ücretli fotoğraf:** Onaylı yayıncı, kendisine ödeme yapan kişiye fotoğraf butonundan "Ücretli gönder · 120 jeton" ile fotoğraf atar.
+- **Ücretli fotoğraf:** Onaylı yayıncı, kendisine ödeme yapan kişiye fotoğraf butonundan "Özel fotoğraf gönder · 120 elmas kazan" (2 Ocak 2027'ye kadarki sürümlerde "Ücretli gönder · 120 jeton") ile fotoğraf atar.
   - Karşı taraf kilitli bir kart görür: fiyat, geri sayım ve "Aç" butonu. Açarsa 120 jeton düşer ve yayıncıya 120 elmas geçer (ücretli mesaj gibi, ajans payı dahil).
   - 2 dakika içinde açılmazsa alıcıda silinir. Yayıncı kendi tarafında "Açılmadı, silindi" görür.
   - Fiyat Canlı ayarlar › Birebir ve eşleşme › Ücretli fotoğraf'tan değişir; 0 yapılırsa özellik kapanır. Kalp seviyesi şartı yoktur, çünkü açıp açmamak alıcının seçimidir.
