@@ -37,6 +37,7 @@ import { ME } from '@/data/mock';
 import { prepareAudioMode } from '@/lib/audio-mode';
 import { IS_DEMO } from '@/lib/build';
 import { adMeasure } from '@/lib/ad-measure';
+import { startGoogleMeasure } from '@/lib/google-measure';
 import { installCrashGuard, markStarted } from '@/lib/crash-guard';
 import { startNativeGc } from '@/lib/native-gc';
 import { preloadState } from '@/lib/persist';
@@ -70,6 +71,8 @@ watchInstallSource();
 
 // Reklam ölçümü: goes on only on a phone whose owner allowed it (lib/ad-measure).
 void adMeasure.boot();
+// Google ölçümü: the same, with its own permission (lib/google-measure).
+startGoogleMeasure();
 
 // A stray error in a timer or a button handler no longer closes the app once it is up (lib/crash-guard).
 installCrashGuard();

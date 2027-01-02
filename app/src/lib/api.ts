@@ -1042,6 +1042,16 @@ export const forgetNearPlace = () => call<MyNearby>('DELETE', '/api/me/nearby/lo
 export const hideNearDistance = (hidden: boolean) => call<MyNearby>('PATCH', '/api/me/nearby', { hidden });
 /** Yükleme kaynağı (server/api/install-source.mjs): what Google Play passed with the install, once after a sign-up. */
 export const sendInstallSource = (referrer: string) => call<{ saved: boolean }>('POST', '/api/me/install-source', { referrer });
+/**
+ * İlk alıcılar (server/api/ad-buyers.mjs): Jeton Yükle showed its packs, or the store's payment window was asked for. Our
+ * server keeps it for a new account's first days only. Sent and forgotten: nothing waits for it, and a failed one is lost.
+ */
+export const noteShopStep = (step: 'view' | 'checkout') => void call('POST', '/api/me/shop-step', { step, ref: newRef() }).catch(() => {});
+/**
+ * Google ölçümü (server/api/first-topup.mjs): whether this account has just made its first real payment, answered yes to one
+ * `ref` only. `age`: seconds since the person allowed the measuring; `over`: nothing to tell, now or later.
+ */
+export const firstTopup = (ref: string, age: number) => call<{ first: boolean; over: boolean }>('POST', '/api/me/first-topup', { ref, age });
 /** Blocking also ends follows both ways on the server; the other person is not told. */
 export const block = (to: string, on: boolean) => call<{ blocked: boolean }>('POST', '/api/block', { to, block: on }).then((r) => r.blocked);
 export const followingList = () => call<{ users: UserCard[] }>('GET', '/api/following').then((r) => r.users);

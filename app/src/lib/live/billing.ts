@@ -16,6 +16,8 @@ import { Platform } from 'react-native';
 
 import * as api from '@/lib/api';
 import { showAlert } from '@/lib/alert';
+import { googleMeasure } from '@/lib/google-measure';
+import { noteMeasure } from '@/lib/google-measure-core';
 import { applyServerUser, liveMode, myServerId, refreshWallet } from '@/lib/live';
 import { createBilling, outcomeAlert, parseCatalog, parseSaved, shopPacks, shopStatus, type Outcome, type ShopCatalog, type ShopPack, type ShopStatus, type StoreName } from '@/lib/live/billing-core';
 import { fetchLiveCatalog } from '@/lib/live/catalog-live';
@@ -39,12 +41,19 @@ function getBilling(): Billing | null {
         store,
         storeName: STORE,
         verify: (productId, token) => (ios ? api.verifyPurchase({ platform: 'ios', productId, transactionId: token }) : api.verifyPurchase({ platform: 'android', productId, token })),
-        apply: (r, reason) => applyServerUser(r, reason),
+        apply: (r, reason) => {
+          applyServerUser(r, reason);
+          void googleMeasure.checkTopup();
+        },
         async accountId() {
           if (!myServerId()) await refreshWallet();
           const id = myServerId();
           if (!id) return null;
           return ios ? id.toLowerCase() : (await digestStringAsync(CryptoDigestAlgorithm.SHA256, id)).toLowerCase();
+        },
+        asking: () => {
+          api.noteShopStep('checkout');
+          noteMeasure('begin_checkout');
         },
         load: async () => parseSaved(await AsyncStorage.getItem(SAVED_KEY), Date.now()),
         save: (list) => AsyncStorage.setItem(SAVED_KEY, JSON.stringify(list)),

@@ -3,6 +3,7 @@
 // the server, which costs no coins, takes the gifts out and answers with what is left. Without a server address
 // none of this runs: the gift panel keeps the demo's sample backpack.
 import * as api from '@/lib/api';
+import { noteMeasure } from '@/lib/google-measure-core';
 import type { GiftBatch } from '@/lib/gift-batch';
 import { applyServerUser, once, toServer } from '@/lib/live';
 import { focusStore } from '@/lib/live/focus-store';
@@ -32,6 +33,7 @@ export async function liveBackpackGift(to: string, giftId: string, count: number
   if (!id) throw new Error('Bu kişiye şu an ulaşılamıyor');
   const r = await once(`bag:${id}:${giftId}:${count}:${room}`, (ref) => api.backpackSend(id, giftId, count, room, ref, batch));
   applyServerUser(r, 'Çantadan hediye gönderildi');
+  if (!r.replay) noteMeasure('gift_sent', 'free');
   store.put({ items: r.items, sources: store.current()?.sources ?? [] });
   return r;
 }

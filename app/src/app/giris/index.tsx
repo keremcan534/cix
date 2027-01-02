@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { AdConsentBox } from '@/components/ad-consent';
+import { GoogleConsentBox } from '@/components/google-consent';
 import { useIntroLanding } from '@/components/fx/intro';
 import { SCENES } from '@/components/fx/scenes';
 import { Backdrop } from '@/components/fx/surface';
@@ -198,6 +199,7 @@ export default function WelcomeScreen() {
             </Pressable>
           )}
           <AdConsentBox />
+          <GoogleConsentBox />
           <Text style={styles.terms}>
             Devam ederek{' '}
             <Text style={styles.link} onPress={() => openLegal('terms')} accessibilityRole="link">

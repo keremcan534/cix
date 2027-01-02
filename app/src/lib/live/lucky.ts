@@ -5,6 +5,7 @@
 // refused with nothing moved, and the sheet reads the packages again), and shows what the server answered.
 // Only while the server says Şanslı is on (GET /api/config `luckyGifts`, lib/remote-config); off, nothing is read.
 import * as api from '@/lib/api';
+import { noteMeasure } from '@/lib/google-measure-core';
 import { raw } from '@/lib/i18n';
 import { applyServerUser, liveMode, once, toLocal, toServer } from '@/lib/live';
 import { addServerRecords, applyServerLucky, clearLucky, getLucky, luckyGift, setLuckyShare, type LuckyGift, type LuckyRecord } from '@/lib/lucky';
@@ -79,6 +80,7 @@ export async function liveLuckySend(giftId: string, toIds: string[], count: numb
   // What the sheet showed: the package's price and the settings' version they came with (lib/lucky's copy).
   const shown = luckyShown(luckyGift(giftId), getLucky().config.version);
   const r = await once(`lucky:${giftId}:${ids.join(',')}:${count}x${times}:${roomId}`, (ref) => api.luckySend(giftId, ids, count, roomId, ref, shown, times));
+  if (!r.replay) noteMeasure('gift_sent', 'paid');
   // Two rows, the price and the reward, so the whole price counts as spending (store SERVER_TAKES).
   const won = r.send.payout;
   const what = `${g?.name ?? giftId} ×${count * times * ids.length}`;
