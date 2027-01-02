@@ -49,7 +49,7 @@ export const CHANNELS = {
   bozdurma: { label: 'Elmas bozdurma', lock: 'jeton' },
   cevir: { label: 'Elmastan çevrildi', lock: 'jeton' },
   // Reward coins spent only in the shop (spendCoins `use`), so never gifted. Nothing gives them since 2 Jan 2027: the lots
-  // people had became 'gorev' (migration 355).
+  // people had became 'gorev' (migration 357).
   odul: { label: 'Ödül jetonu', lock: 'store' },
   // Hoş geldin jetonu (referrals.mjs): a normal coin since 11 Dec 2026 (owners: people should try gifts), spent anywhere.
   hosgeldin: { label: 'Hoş geldin jetonu', lock: 'store' },

@@ -161,9 +161,9 @@ describe('Aile görevleri ve sandıklar', () => {
     assert.equal(before, 0);
     const [gst, g] = await call('POST', '/api/gifts/send', { to: member.user.id, giftId: 'g1', count: 1, ref: rnd(8) }, lead.session);
     assert.equal(gst, 200, g.error);
-    // A chest or task lot given before (still 'odul'): migration 355 makes it 'gorev', and it pays for a gift too.
+    // A chest or task lot given before (still 'odul'): migration 357 makes it 'gorev', and it pays for a gift too.
     await h.credit(lead.user.id, 50, { channel: 'odul', reason: 'Aile sandığı: Yeşil Sandık' });
-    await h.sql.query(await readFile(new URL('../migrations/355_reward_coins_normal.sql', import.meta.url), 'utf8'));
+    await h.sql.query(await readFile(new URL('../migrations/357_reward_coins_normal.sql', import.meta.url), 'utf8'));
     const left = await h.sql.query("SELECT coalesce(sum(remaining) FILTER (WHERE channel = 'odul'), 0)::int AS old, sum(remaining) FILTER (WHERE channel = 'gorev')::int AS now FROM coin_lots WHERE user_id = $1", [lead.user.id]);
     assert.equal(left.rows[0].old, 0);
     assert.ok(left.rows[0].now >= 50);

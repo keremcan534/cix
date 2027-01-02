@@ -1,4 +1,4 @@
--- Undo of 355_reward_coins_normal.sql: task and chest lots are reward coins again (the shop only), then the channel goes.
+-- Undo of 357_reward_coins_normal.sql: task and chest lots are reward coins again (the shop only), then the channel goes.
 UPDATE coin_lots SET channel = 'odul' WHERE channel = 'gorev';
 ALTER TABLE coin_lots DROP CONSTRAINT coin_lots_channel_check;
 ALTER TABLE coin_lots ADD CONSTRAINT coin_lots_channel_check CHECK (channel IN
