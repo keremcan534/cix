@@ -28,6 +28,12 @@ jobs:
     # Xcode 26 for now, as in testflight.yml: the Xcode 27 builds play the room quietly after the background.
     runs-on: macos-15
     timeout-minutes: 90
+    env:
+      # Freeze and crash records (app/src/lib/reporting.ts), on in every one of these builds (owners, 2 Jan 2027). Not a
+      # store build: in testflight.yml they stay a choice. The address is a repository variable.
+      EXPO_PUBLIC_SENTRY_DSN: ${{ vars.SENTRY_DSN_IOS }}
+      EXPO_PUBLIC_APP_ENV: site
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -48,6 +54,9 @@ jobs:
           sudo xcode-select -s "/Applications/Xcode_$V.app"
           xcodebuild -version
           case "$V" in 26*) ;; *) echo "Xcode 26 was expected, not $V"; exit 1;; esac
+      - name: Record address present
+        if: github.event_name != 'pull_request'
+        run: test -n "$EXPO_PUBLIC_SENTRY_DSN" || { echo "SENTRY_DSN_IOS variable is missing"; exit 1; }
       # The beauty engine's shaders are compiled on the phone from text (modules/similar-beauty/ios/SBShaders.h): a mistake
       # there would only show as an effect that never comes on.
       - name: The camera effects' Metal shaders compile
@@ -112,6 +121,12 @@ jobs:
           path: similar-club-unsigned.ipa
           retention-days: 3
           if-no-files-found: error
+      # Turns the addresses in a freeze record into function names.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: semboller-${{ github.run_number }}
+          path: ${{ runner.temp }}/app.xcarchive/dSYMs
+          retention-days: 30
 
   release:
     needs: ios

@@ -31,11 +31,12 @@ describe('donma kaydı (iPhone deneme sürümü)', () => {
   test('sürekli donan telefon en fazla belli sayıda bildirir', () => {
     assert.equal(at(newWatch(), Array.from({ length: 100 }, (_, i) => 1000 + i * 5000)).out.length, MOST);
   });
-  test('yalnız istenen deneme sürümünde açılır; ekran adı kimlik taşımaz, telefonun ağ kayıtları gitmez', () => {
+  test('mağaza derlemesinde yalnız istenince, imzasız iPhone sürümünde hep açık; ekran adı kimlik taşımaz, telefonun ağ kayıtları gitmez', () => {
     const src = (f: string) => readFileSync(resolve(import.meta.dirname, '..', f), 'utf8');
     const flow = src('../.github/workflows/testflight.yml');
     assert.match(flow, /donma_kaydi:\s+description: [^\n]+\s+type: boolean\s+default: false/);
     assert.match(flow, /EXPO_PUBLIC_SENTRY_DSN: \$\{\{ inputs\.donma_kaydi && vars\.SENTRY_DSN_IOS \|\| '' \}\}/);
+    assert.match(src('../.github/workflows/ios.yml'), /EXPO_PUBLIC_SENTRY_DSN: \$\{\{ vars\.SENTRY_DSN_IOS \}\}/);
     const r = src('src/lib/reporting.ts');
     assert.match(r, /appHangTimeoutInterval: FREEZE_MS \/ 1000/);
     assert.match(r, /enableNetworkBreadcrumbs: false/);

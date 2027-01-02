@@ -41,7 +41,7 @@ sözleşmeleri (DPA) onaylanmadan bu cevap kesin değildir.
 | Cihaz ya da diğer kimlikler (cihaz izi, bildirim anahtarı) | Zorunlu | Uygulama işlevi, güvenlik |
 
 **Toplanmıyor:** hassas (tam) konum, rehber, SMS, takvim, sağlık, web geçmişi, yüklü
-uygulamalar, reklam kimliği. **Çökme kaydı ve tanılama:** mağaza derlemesinde Sentry anahtarı yok, toplanmıyor;
+uygulamalar, reklam kimliği. **Çökme kaydı ve tanılama:** mağaza derlemesinde Sentry anahtarı yok, toplanmıyor (kendi sitemizin imzasız iPhone sürümünde ve istenen TestFlight denemesinde açık; o TestFlight sürümü mağazaya gönderilmez);
 anahtar eklenirse "Kilitlenme günlükleri" ve "Tanılama" işaretlenir.
 
 **Reklam ölçümü açılınca** (derlemeye `TIKTOK_APP_SECRET` konunca) reklam kimliği toplanır ve TikTok ile paylaşılır; değişen
