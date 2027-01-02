@@ -42,6 +42,7 @@ import { userCardRoutes } from './user-card.mjs';
 import { userSummaryRoutes } from './user-summary.mjs';
 import { coinEconomyRoutes } from './coin-economy.mjs';
 import { freeCoinRoutes } from './free-coins.mjs';
+import { shopEarningRoutes } from './shop-earnings.mjs';
 import { diditCostRoutes } from './didit-cost.mjs';
 import { smsCostRoutes } from './sms-cost.mjs';
 import { lookupRoutes } from './public-no.mjs';
@@ -550,6 +551,7 @@ const routes = {
   ...userCardRoutes,
   ...userSummaryRoutes,
   ...freeCoinRoutes,
+  ...shopEarningRoutes,
   ...coinEconomyRoutes,
   ...diditCostRoutes,
   ...smsCostRoutes,
