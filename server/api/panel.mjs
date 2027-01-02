@@ -240,6 +240,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/ads/google',
   // Ana panel › Ücretsiz verilen coin (free-coins.mjs): the coins given without a payment, by source, and their worth.
   'GET /api/admin/economy/free-coins',
+  // Ana panel › Çarşı kazancı (shop-earnings.mjs): the coins Çarşı took since the opening, by item and kind.
+  'GET /api/admin/shop/earnings',
   // Jeton Ekonomisi ve Satış Tahmini (coin-economy.mjs): coins day by day, who buys when, and the sales expected next.
   'GET /api/admin/economy/analysis',
   // Ana panel › Didit maliyeti (didit-cost.mjs): the verification sessions' cost to date, by month and by account.
