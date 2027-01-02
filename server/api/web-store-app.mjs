@@ -89,7 +89,7 @@ export const storeAppRoutes = {
     // "Kartla öde" under the sentence that names both is the consent; the app sends the version it showed.
     const consent = { terms: b.accepted === true, instant: b.accepted === true, version: b.legalVersion };
     const order = { package: b.package, coins: b.coins, bonusCoins: b.bonusCoins, priceKurus: b.priceKurus, currency: b.currency, idem: b.idem, lang: b.lang, consent };
-    const r = await createOrder(u, order, { req, ip: clientIp(req), userAgent: String(req.headers['user-agent'] ?? '').slice(0, 200), extToken });
+    const r = await createOrder(u, order, { req, ip: clientIp(req), userAgent: String(req.headers['user-agent'] ?? '').slice(0, 200), extToken, channel: extToken ? 'android' : 'iphone' });
     if (!r.checkoutUrl && r.order.status === 'created') throw refuse(409, 'order_opening', 'Ödeme sayfası hazırlanıyor; birkaç saniye sonra tekrar dene');
     if (!r.checkoutUrl) throw refuse(409, 'order_closed', 'Bu ödeme artık açık değil; tekrar dene');
     return { no: r.order.no, checkoutUrl: r.checkoutUrl, returnPath: `/order/${r.order.no}` };

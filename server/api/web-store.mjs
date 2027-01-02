@@ -322,6 +322,7 @@ async function accountProblem(q, s, userId) {
  * A buyer's order (POST /api/store/orders). `b`: { package, priceKurus, currency, coins, bonusCoins, idem, publicNo,
  * consent: { terms, instant, version }, lang }: the package as the page showed it and the consents it asked for.
  * `extToken`: Google Play's token when the app opens the order itself (web-store-app.mjs), else the session's.
+ * `channel`: where it was given, told by the route that took it, never by the request: 'android', 'iphone' or 'web'.
  * Returns { order, checkoutUrl, replay }.
  */
 /** Google Play's external transaction token of the app link that opened this store session (the latest), or null. */
@@ -330,7 +331,7 @@ export async function sessionExtToken(q, sessionHash) {
   return r.rows[0]?.ext_token ?? null;
 }
 
-export async function createOrder(u, b, { req, ip, userAgent, extToken: playToken = null }) {
+export async function createOrder(u, b, { req, ip, userAgent, extToken: playToken = null, channel = 'web' }) {
   if (typeof b.idem !== 'string' || !IDEM.test(b.idem)) throw new HttpError(400, 'Geçersiz istek kimliği');
   // The same tap again (a retry, a double tap): the order it made, with its payment page if it can still be paid.
   const prev = (await db.query('SELECT * FROM store_orders WHERE user_id = $1 AND idem_key = $2', [u.id, b.idem])).rows[0];
@@ -428,9 +429,9 @@ export async function createOrder(u, b, { req, ip, userAgent, extToken: playToke
           o = (
             await c.query(
               `INSERT INTO store_orders (order_no, user_id, package_id, package_code, package_rev, coins, bonus_coins, price_kurus, currency, provider, sandbox,
-                                         expires_at, idem_key, ip, user_agent, lang, consent, risk_score, risk_flags, ext_token)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now() + make_interval(mins => $12), $13, $14, $15, $16, $17, $18, $19, $20) RETURNING *`,
-              [newOrderNo(), u.id, pkg.id, pkg.code, pkg.rev, pkg.coins, pkg.bonus_coins, price, pkg.currency, provider.name, provider.sandbox, s.orderTtlMin, b.idem, ip, userAgent, lang, JSON.stringify(consent), risk.score, risk.flags, extToken],
+                                         expires_at, idem_key, ip, user_agent, lang, consent, risk_score, risk_flags, ext_token, channel)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now() + make_interval(mins => $12), $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING *`,
+              [newOrderNo(), u.id, pkg.id, pkg.code, pkg.rev, pkg.coins, pkg.bonus_coins, price, pkg.currency, provider.name, provider.sandbox, s.orderTtlMin, b.idem, ip, userAgent, lang, JSON.stringify(consent), risk.score, risk.flags, extToken, extToken ? 'android' : channel],
             )
           ).rows[0];
           break;
