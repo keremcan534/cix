@@ -195,7 +195,7 @@ describe('Satın alma sonrası sözler', () => {
 type User = { id: string; coins: number };
 
 /** A stand-in for Google Play and the server, recording the order of what happened. */
-function rig(opts: { saved?: SavedToken[]; owned?: StorePurchase[]; storeName?: StoreName } = {}) {
+function rig(opts: { saved?: SavedToken[]; owned?: StorePurchase[]; storeName?: StoreName; asking?: () => void } = {}) {
   const log: string[] = [];
   const s = {
     saved: [...(opts.saved ?? [])],
@@ -259,6 +259,7 @@ function rig(opts: { saved?: SavedToken[]; owned?: StorePurchase[]; storeName?: 
     onLate: (o) => s.late.push(o),
     waitMs: 200,
     ...(opts.storeName && { storeName: opts.storeName }),
+    ...(opts.asking && { asking: opts.asking }),
   });
   const purchase = (token = TOKEN, state: StorePurchase['state'] = 'purchased'): StorePurchase => ({ productId: 'coins_1000', token, state, raw: { token } });
   return { s, log, billing, purchase, credited };
@@ -275,6 +276,26 @@ describe('Satın alma akışı', () => {
     assert.deepEqual(log, ['buy:coins_1000', `verify:${TOKEN}`, 'apply:1000', `finish:${TOKEN}`], 'jeton sunucunun cevabından önce yazılmaz');
     assert.deepEqual(s.applied, [{ coins: 1000, reason: 'Jeton satın alma' }]);
     assert.deepEqual(s.saved, [], 'cevap gelince belirteç silinir');
+  });
+
+  test('ödeme penceresi istenince bir kez haber verir; haber hata verse de ödeme ve jeton aynı', async () => {
+    let asked = 0;
+    const { s, log, billing, purchase } = rig({
+      asking: () => {
+        asked++;
+        throw new Error('ölçüm yok');
+      },
+    });
+    assert.deepEqual(await billing.buy('coins_1000'), { kind: 'unavailable' });
+    await billing.start();
+    s.account = null;
+    assert.equal((await billing.buy('coins_1000')).kind, 'failed');
+    assert.equal(asked, 0, 'pencere açılmadan sayılmaz');
+    s.account = ACCOUNT;
+    s.onBuy = () => setTimeout(() => s.emitPurchase(purchase()), 0);
+    assert.deepEqual(await billing.buy('coins_1000'), { kind: 'done', coins: 1000, bonus: 0, replay: false });
+    assert.equal(asked, 1);
+    assert.deepEqual(log, ['buy:coins_1000', `verify:${TOKEN}`, 'apply:1000', `finish:${TOKEN}`]);
   });
 
   test('kampanyalı alım: kampanya jetonu sonuçta ve hareket satırında; bozuk değer yok sayılır', async () => {

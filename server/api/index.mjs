@@ -146,6 +146,7 @@ import { callLogRoutes } from './call-log.mjs';
 import { privacyRoutes, startPrivacyPerks, stopPrivacyPerks } from './privacy.mjs';
 import { nearbyRoutes, startNearby, stopNearby } from './nearby.mjs';
 import { installSourceRoutes } from './install-source.mjs';
+import { adBuyersRoutes } from './ad-buyers.mjs';
 import { notifyPrefsRoutes } from './notify-prefs.mjs';
 import { purchaseRoutes } from './purchases.mjs';
 import { pkRoutes } from './pk.mjs';
@@ -516,6 +517,7 @@ const routes = {
   ...privacyRoutes,
   ...nearbyRoutes,
   ...installSourceRoutes,
+  ...adBuyersRoutes,
   ...notifyPrefsRoutes,
   ...callLogRoutes,
   ...eventRoutes,

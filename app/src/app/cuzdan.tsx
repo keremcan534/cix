@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { RECHARGE_PACKS } from '@/data/status';
+import { noteShopStep } from '@/lib/api';
 import { goBack } from '@/lib/nav';
 import { showAlert } from '@/lib/alert';
 import { useApp } from '@/store';
@@ -135,6 +136,14 @@ export default function WalletScreen() {
     price: shownPrice(p.price),
     tag: p.tag ?? (p.popular ? 'Popüler' : !cardShop && p.id === best ? 'En avantajlı' : undefined),
   }));
+  // İlk alıcılar (server/api/ad-buyers.mjs): the packs were on the screen, once for each opening of this page.
+  const noted = useRef(false);
+  const onShow = live && tab === 'buy' && packs.length > 0;
+  useEffect(() => {
+    if (!onShow || noted.current) return;
+    noted.current = true;
+    noteShopStep('view');
+  }, [onShow]);
   // By card there are more packs than three rows take: the last ones wait behind "Diğer 3 paketi göster".
   const [more, setMore] = useState(false);
   const shelf = cardShop ? shelved(packs) : { shown: packs, hidden: [] };

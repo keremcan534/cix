@@ -55,6 +55,8 @@ export type BillingDeps<U> = {
   apply: (r: Verified<U>, reason: string) => void;
   /** sha256 hex of the signed-in server user id (Play obfuscatedAccountId), or null when not signed in. */
   accountId: () => Promise<string | null>;
+  /** The store's payment window is about to be asked for (once a try). What it does can neither hold nor stop the payment. */
+  asking?: () => void;
   load: () => Promise<SavedToken[]>;
   save: (list: SavedToken[]) => Promise<void>;
   /** A purchase settled with no screen waiting for it (a pending payment that completed, a retry). */
@@ -408,6 +410,11 @@ export function createBilling<U>(d: BillingDeps<U>) {
           slot.done = (late) => d.onLate?.(late);
           resolve(o);
         };
+        try {
+          d.asking?.();
+        } catch {
+          // Measuring only.
+        }
         const asked = d.store.buy(productId, account).then((p) => {
           if (!p || active !== slot) return;
           answered = p.token;

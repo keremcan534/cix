@@ -46,6 +46,7 @@ function getBilling(): Billing | null {
           if (!id) return null;
           return ios ? id.toLowerCase() : (await digestStringAsync(CryptoDigestAlgorithm.SHA256, id)).toLowerCase();
         },
+        asking: () => api.noteShopStep('checkout'),
         load: async () => parseSaved(await AsyncStorage.getItem(SAVED_KEY), Date.now()),
         save: (list) => AsyncStorage.setItem(SAVED_KEY, JSON.stringify(list)),
         // A pending payment that completed, or a purchase verified on a later try.
