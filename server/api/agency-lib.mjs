@@ -92,8 +92,9 @@ export const DEFAULTS = {
   // the agencies assigned to them (owners, 10 Dec 2026): an agency one of those referred is not theirs.
   bd_policy: { rate: 0.05, basis: 'pool' },
   suspension_policy: { reliability_below: 40, inactive_days: 90 },
-  // Ajans asistanı (docs/AJANS_ASISTANI.md): how many assistants an agency may have at once.
-  assistant_policy: { max: 1 },
+  // Ajans asistanı (docs/AJANS_ASISTANI.md): how many assistants an agency may have at once, and after how many days an
+  // offer or a removal request nobody answered settles itself (owners, 2 Jan 2027).
+  assistant_policy: { max: 1, answer_days: 7 },
   // Ajans seviyeleri (owners, 24 Nov 2026; agency-level-rules.mjs, agency-levels.mjs): the commission by the week's
   // level. They replace the pool, the tiers, the performance engine and the parent's difference (calcEvent).
   weekly_levels: WEEKLY_LEVELS_DEFAULT,
@@ -228,7 +229,7 @@ export function validateSetting(key, value, cur) {
       return cleanWeeklyLevels(value, bad);
     case 'assistant_policy': {
       const v = { ...cur.assistant_policy, ...obj(value, key) };
-      return { max: whole(v.max, 0, 10, 'Ajans asistanı sınırı') };
+      return { max: whole(v.max, 0, 10, 'Ajans asistanı sınırı'), answer_days: whole(v.answer_days, 1, 60, 'Cevap süresi (gün)') };
     }
     case 'referral_policy': {
       const v = { ...cur.referral_policy, ...obj(value, key) };
@@ -246,7 +247,8 @@ export async function settingsAt(c, at = new Date()) {
   const ids = {};
   for (const row of r.rows) {
     if (!(row.key in DEFAULTS)) continue;
-    values[row.key] = row.value;
+    // A limit saved before answer_days existed has only `max`.
+    values[row.key] = row.key === 'assistant_policy' ? { ...DEFAULTS.assistant_policy, ...row.value } : row.value;
     ids[row.key] = Number(row.id);
   }
   return { values, ids };

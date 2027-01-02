@@ -57,6 +57,7 @@ import { adCohortRoutes } from './ad-cohort.mjs';
 import { googleAdsRoutes } from './google-ads.mjs';
 import { agencyChatRoutes } from './agency-chat.mjs';
 import { agencyAssistantRoutes } from './agency-assistants.mjs';
+import { agencyAssistantAdminRoutes } from './agency-assistants-admin.mjs';
 import { agencyLeaveRoutes } from './agency-leave.mjs';
 import { recordIncome } from './agency-lib.mjs';
 import { authRoutes, startOtpSweep, stopOtpSweep, withSignIn } from './auth.mjs';
@@ -563,6 +564,7 @@ const routes = {
   ...googleAdsRoutes,
   ...agencyChatRoutes,
   ...agencyAssistantRoutes,
+  ...agencyAssistantAdminRoutes,
   ...agencyLeaveRoutes,
   ...configRoutes,
   ...alertRoutes,

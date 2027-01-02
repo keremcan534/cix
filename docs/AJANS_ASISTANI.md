@@ -5,7 +5,8 @@ getirdiği yayıncılar kazandıkça, ajansın o yayıncılardan aldığı komis
 hesabına **elmas** olarak geçer. Pay ajansın komisyonundan çıkar; yayıncının kazancından da platformdan da ek bir şey
 çıkmaz.
 
-Kod: `server/api/agency-assistants.mjs` (uç noktalar ve kurallar), `server/api/agency-lib.mjs` (komisyon motorunda
+Kod: `server/api/agency-assistants.mjs` (uç noktalar ve kurallar), `server/api/agency-assistants-admin.mjs` (yönetimin
+listesi, müdahaleleri ve süre işi), `server/api/agency-lib.mjs` (komisyon motorunda
 bölüşüm: `assistantAt`, `bookAssistantShare`, `reverseAssistantShares`), `migrations/058_agency_assistants.sql`,
 `test/agency-assistant.test.mjs`. Uygulama: `app/src/components/agency-assistants.tsx` (Ajans paneli › **Asistanlar**
 sekmesi, asistanın kendi kartı), `app/src/lib/agency-assistant.ts` (örnek hesap), Gelir › Gelir kaynakları
@@ -52,6 +53,21 @@ yetmezse alınabildiği kadar alınır; kalan borç olarak kalır ve sonraki pay
 - **Kim atar:** yalnız ajans sahibi atar ve payı değiştirir. Çıkarmak asistanın onayıyla olur (merkez `agencies.manage` ile anında çıkarabilir).
 - **Asistanlık teklifi (sahiplerin kararı, 26 Kasım 2026):** sahip asistanı payla birlikte ekleyince bu bir tekliftir; asistan SimilarClub Sistem sohbetinde **Onayla** derse başlar, **Reddet** derse kapanır. Onaylanana kadar pay yazılmaz, kodu çalışmaz; sahip teklifi geri alabilir. Reddedilen ya da geri alınan teklif kapanır (`end_reason` `declined` / `withdrawn`, migration 217): ajansın asistan yeri boşalır. Teklifi **reddeden** kişiye aynı ajans o hafta yeniden teklif gönderemez, pazartesiden (00:00, Türkiye) itibaren gönderebilir; sahibin çıkardığı asistandaki bekleme gibi. **Geri alınan** teklif beklemez (yanlış pay hemen düzeltilsin diye), ama bir ajans aynı kişiye bir takvim haftasında en fazla **3 teklif** gönderebilir (geri alınanlar dahil; her teklif kişiye bildirim gider, teklif-geri al döngüsüyle bildirim yağdırılmasın diye). Sınırı aşan ekleme 409 alır, mesaj ne zaman yeniden denenebileceğini söyler; satır yazılmaz, bildirim gitmez. Bu bekleme ve 3 sınırı Aralık 2026 denetiminin önerisidir, sahiplerin onayını bekliyor (`agency-assistants.mjs` `OFFERS_PER_WEEK`). Aralık 2026'ya kadar bu iki cevap veritabanının izin verdiği değerler arasında yoktu: ret ve geri alma "Sunucu hatası" verir, teklif açık kalır, ajansın yerini ve kişinin başka tekliflerini tutardı. Aynı ret iki kez gelirse (çift dokunuş) ilk ret döner. Pay sonradan sahip tarafından değiştirilemez (yalnız yönetim düzeltir, `POST /api/agency/assistants/share`). Uç: `POST /api/agency/assistants/offer/answer` `{ assistantId, answer: accept|reject }`.
 - **Çıkarma onayı (sahiplerin kararı, 25 Kasım 2026):** sahip “Asistanlıktan çıkar” deyince asistana istek gider (bildirim ve SimilarClub Sistem mesajı). Asistan **Onayla** derse asistanlık biter, **Reddet** derse sürer, **İtiraz et** derse konu yönetime geçer. Asistan reddederse sahip yönetime itiraz edebilir. Yönetim iki tarafla iletişime geçip panelde “kalsın” ya da “çıkarılsın” der; iki tarafa bildirim gider. Bir asistan için aynı anda tek açık istek olur; retten sonra yeni istek değil itiraz açılır. Her adım `agency_audit`e yazılır (`assistant.remove_*`).
+- **Cevapsız kalan kendiliğinden sonuçlanır (sahiplerin kararı, 2 Ocak 2027):** asistan çıkarma isteğine
+  `assistant_policy.answer_days` (7) gün içinde cevap vermezse asistanlık biter; cevaplanmayan teklif de aynı sürede
+  kapanır. İkisinde de `end_reason` `timeout`tur, kazanılan elmas kişide kalır. Bir gün önce iki tarafa hatırlatılır ve
+  ikisi de bu hatırlatmadan en az bir gün sonra kapanır: kuraldan önce bekleyen ya da süre kısaltılınca geçmiş kalan da
+  önce hatırlatılır. Reddedilen ve itiraz edilen istekte süre işlemez. Süresi dolan asistan aynı hafta yeniden eklenemez,
+  süresi dolan teklif yeniden gönderilebilir. İş: `agency-assistants-admin.mjs` `assistantJobs` (ajans işleriyle her tur),
+  göç 360. Eski uygulama isteği `closed`, notu “Süre doldu: asistan cevap vermedi” olarak görür.
+- **Yönetim her asistanlığa müdahale eder (sahiplerin kararı, 2 Ocak 2027):** panel › Ajans ve yayıncı › Ajanslar ›
+  **Asistanlar** (ve ajansın kendi penceresi). Liste: asistan, ajans, pay, başlangıç, son giriş, kazandığı elmas, durum.
+  Gerekçeyle (3–300) çıkarır (bekleyen istek de kapanır), teklifi iptal eder, payı değiştirir (haftalık kural aynı), itirazı
+  karara bağlar, **asistan ekler**. Ekleme de bir tekliftir: kişi onaylayınca başlar; kurallar uygulamadaki eklemeyle aynı
+  tek listededir (`offerRefusal`) ve panel göndermeden önce nedeni gösterir. Hepsi aynı yollardan geçer (`offerTo`,
+  `centreEnd` → `endAssistant`, `changeShare`), `agency_audit`e panel kullanıcısının adıyla yazılır, iki tarafa
+  SimilarClub Sistem'den haber gider. Kişiler uygulama ID'siyle anılır.
+- **Yasaklı hesap asistan yapılamaz (2 Ocak 2027):** uygulamadan da panelden de; ekip test hesabı ile gerçek ajans karışmaz.
 - **Tek yer: SimilarClub Sistem sohbeti (sahiplerin kararı, 24 Aralık 2026):** teklif, cevap, pay değişikliği ve çıkarma
   adımları telefon bildiriminin yanında mesaj olarak da gider. Teklif ve çıkarma isteği orada cevaplanır (Onayla, Reddet,
   İtiraz et); cevaplanan mesajda ne dendiği yazar, geri alınan teklifin mesajı kalkar. Ben sayfasında kart yoktur; ajans
@@ -81,7 +97,7 @@ yetmezse alınabildiği kadar alınır; kalan borç olarak kalır ve sonraki pay
     verir; erkek hesaplar dahil (`streamer-rule.mjs`, `YAYINCI_KURALLARI.md`). Yüz doğrulaması şartı açıksa o da
     gerekir. Asistanlık bitince hak da biter; o güne kadar açılmış talep ötekiler gibi karara bağlanır.
 - **Sınır:** aynı anda en fazla `assistant_policy.max` asistan (varsayılan 1, en çok 10). Merkez, finans panelinde
-  Ajans Merkezi › Kurallar'dan elle değiştirir; önce 1, sonra 3, sonra 5 gibi kademeli açılabilir. Sınır düşürülürse
+  Ajanslar › Asistanlar'dan (ya da Ajans merkezi › Ağ kuralları) cevap süresiyle birlikte değiştirir; önce 1, sonra 3, sonra 5 gibi kademeli açılabilir. Sınır düşürülürse
   görevdeki asistanlar kalır, yalnız yenisi eklenemez.
 - **Getirdiği yayıncı:** `agency_streamers.invited_by`. Asistanın uygulamadan gönderdiği ve kabul edilen davet
   (`agency_requests.created_by`) ya da asistanın kendi davet koduyla katılım. Asistan kodu ajans kodu gibi
@@ -113,7 +129,13 @@ edilmedi; destekçi payı yalnız kurallar sayfasında açıklandı.
 | `POST /api/agency/assistants/remove` `{ id, assistantId, ask }` | Sahip: asistana çıkarma isteği gönderir (`{ removed: false, request }`). Merkez: anında bitirir. `ask` göndermeyen eski uygulamaya 409 “İsteğin gönderildi… güncelle” döner, istek yine açılır |
 | `POST /api/agency/assistants/removal/answer` `{ requestId, answer: accept|reject|dispute, note? }` | Asistan: onayla (biter), reddet (sürer), itiraz et (açıklama 3–500; yönetime geçer) |
 | `POST /api/agency/assistants/removal/dispute` `{ requestId, note }` | Sahip: reddedilen isteğe itiraz (yönetime geçer) |
-| `GET /api/admin/agency/assistant-removals[?status=all]`, `POST /api/admin/agency/assistant-removals/resolve` `{ requestId, outcome: remove|keep, note }` | Yönetim (panel › Ajanslar › Asistan itirazları): itirazları görür, iki tarafla görüşüp karar verir |
+| `GET /api/admin/agency/assistant-removals[?status=all]`, `POST /api/admin/agency/assistant-removals/resolve` `{ requestId, outcome: remove|keep, note }` | Yönetim (panel › Ajanslar › Asistanlar; 2 Ocak 2027'ye kadar Asistan itirazları): itirazları görür, iki tarafla görüşüp karar verir |
+| `GET /api/admin/agency/assistants[?agencyId=]` | Yönetim: `{ max, answerDays, assistants }`; sürenlerin hepsi, bitenlerin son 500'ü. Satırda `state`: `active`, `offer`, `asked`, `disputed`, `ended`; `settlesAt` kendiliğinden sonuçlanacağı an |
+| `GET /api/admin/agency/assistants/detail?id=` | Yönetim: tek asistan ve geçmişi (`history`: kim, ne yaptı, gerekçe) |
+| `GET /api/admin/agency/assistants/check?ownerNo=\|agencyId=&no=` | Yönetim: eklemeden önce `{ agency, person, why }` |
+| `POST /api/admin/agency/assistants/add` `{ agencyId, no, pct, reason }` | Yönetim: teklif gönderir |
+| `POST /api/admin/agency/assistants/remove` `{ assistantId, reason }` | Yönetim: çıkarır ya da teklifi iptal eder (`offer: true`) |
+| `POST /api/admin/agency/assistants/share` `{ assistantId, pct, reason }` | Yönetim: payı değiştirir (pazartesiden) |
 | `GET /api/agency/me` → `assistant` | Asistanın kendi kartı: pay, kod, getirdikleri, kazancı, son paylar |
 | (asistan kaydı) `member`, `relation`, `outside` | `member`: sayılır mı (ajansın insanı ya da ajans dışından asistan; eski uygulama `false`u "Ayrıldı" gösterir). `relation`: `streamer` / `staff` / `outside` (15 Aralık 2026). `outside`: ID ile ajans dışından atandı |
 | `GET /api/agency/lookup?code=` | Asistan kodunda `assistant.name` döner |
@@ -132,4 +154,3 @@ edilmedi; destekçi payı yalnız kurallar sayfasında açıklandı.
   gibi. Bir ajansın kendisini sırf çekim için asistan yaptırması riski: yönetim ajans başına asistan sınırını tutar.
 - Ajanstan ayrılan asistanın kaydı, sahip yeni asistan ekleyene ya da çıkarana kadar "Ajanstan ayrıldı" olarak görünür;
   pay ayrıldığı andan itibaren zaten yazılmaz.
-- Merkezin asistanlar için ayrı bir ekranı yok; merkez API ile görür ve çıkarır, sınırı Kurallar'dan değiştirir.
