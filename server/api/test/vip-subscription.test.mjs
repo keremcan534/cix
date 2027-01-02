@@ -328,6 +328,41 @@ describe('App Store aboneliği', () => {
     assert.equal((await appleBuy(b, 'vip_7d', '500000007'))[0], 403);
     assert.equal((await me(b)).vipSubUntil, null);
   });
+
+  // 2 Jan 2027: a TestFlight iPhone sends every unfinished renewal at each start, ten at once. Apple's production address
+  // answered 401 (no App Store release yet), each one became a 503 and the server's error warning stayed on.
+  test('ilk App Store sürümünden önce (Apple üretimde 401): deneme abonelikleri 402, sunucu hatası sayılmaz; bulunamayan 503 kalır', async () => {
+    const admin = await h.account('Uyarı Yöneticisi', 'admin');
+    const a = await signUp('TestFlight Abone');
+    const failures = async () => (await ok(call('GET', '/api/admin/alerts', null, admin.session), 'uyarılar')).recentFailures.length;
+    const before = await failures();
+    const ids = Array.from({ length: 10 }, (_, i) => String(600000001 + i));
+    for (const id of ids) stores.apple.sandbox.set(id, { productId: 'vip_7d', originalTransactionId: ids[0], expiresDate: Date.now() + DAY });
+    stores.apple.status.prod = 401;
+    try {
+      for (const [st, j] of await Promise.all(ids.map((id) => appleBuy(a, 'vip_7d', id)))) {
+        assert.equal(st, 402, j.error);
+        assert.match(j.error, /Test satın alması/);
+      }
+      assert.equal(await failures(), before, 'uyarıya girmez');
+      assert.equal((await me(a)).vipSubUntil, null);
+      assert.equal((await q('SELECT count(*)::int AS n FROM vip_subscriptions WHERE user_id = $1', [a.user.id]))[0].n, 0);
+
+      // In neither: it may be a paid one Apple won't show us yet, so it is kept and tried again, never refused.
+      const b = await signUp('Gerçek Olabilir');
+      const [st, j] = await appleBuy(b, 'vip_7d', '600000099');
+      assert.deepEqual([st, j.code], [503, 'store_unavailable']);
+      // Our own key refused everywhere, and Apple down: as before.
+      stores.apple.status.sandbox = 401;
+      assert.equal((await appleBuy(b, 'vip_7d', ids[0]))[0], 503);
+      stores.apple.status = { prod: 500 };
+      stores.apple.asked.length = 0;
+      assert.equal((await appleBuy(b, 'vip_7d', ids[0]))[0], 503);
+      assert.deepEqual(stores.apple.asked, [`prod ${ids[0]}`], 'Apple kapalıyken deneme adresine bakılmaz');
+    } finally {
+      stores.apple.status = {};
+    }
+  });
 });
 
 describe('Aboneliğin açtıkları', () => {
