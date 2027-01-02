@@ -11,7 +11,7 @@ import { liveMode, myServerId, toLocal, toServer } from '@/lib/live';
 import { giftById, giftMarkOf, liveCatalog, roomGiftShelf } from '@/lib/live/catalog-live';
 import { lookOf } from '@/lib/live/looks';
 import { marksOf, onMarkNews, putMarks, reportMarkEvent } from '@/lib/mark-store';
-import { activeMark, giftWord, markLine, markMinutes, parseMarks, shelfNoteOf, type MarkNews, type MarkPair, type MarkRefusal, type MarkWords } from '@/lib/profile-marks';
+import { activeMark, briefLine, briefMarks, giftWord, keepingMarks, keptLine, markLine, markMinutes, parseMarks, shelfNoteOf, type MarkNews, type MarkPair, type MarkRefusal, type MarkWords } from '@/lib/profile-marks';
 import { serverNow } from '@/lib/sanction-time';
 
 /** Ids starting with this are the İz önizleme screen's own (app/iz-onizleme): kept as they are, in live mode too. */
@@ -19,8 +19,12 @@ export const PREVIEW_KEY = 'onizleme:';
 /** The key lib/mark-store keeps `uid`'s marks under: their server id in live mode, the sample id in the demo. */
 export const markKeyOf = (uid: string | null | undefined): string | null => (!uid ? null : uid.startsWith(PREVIEW_KEY) || !liveMode() ? uid : toServer(uid));
 
+/** How many seconds a mark shows on someone who takes marks only from the people they follow, and not me; 0: this server refuses it. */
+export const briefSeconds = () => (liveMode() ? (liveCatalog()?.marks?.brief ?? 0) : 0);
+/** Whether my mark shows only those seconds on `uid` (their look: no marks from me, and why). */
+export const briefOn = (uid: string) => briefSeconds() > 0 && lookOf(toServer(uid))?.noMarks === true && lookOf(toServer(uid))?.marksFrom === 'following';
 /** Whether `uid` takes no mark from me (Gizlilik): their look says so. The demo's people always do. */
-export const refusesMarks = (uid: string) => (liveMode() ? lookOf(toServer(uid))?.noMarks === true : false);
+export const refusesMarks = (uid: string) => (liveMode() ? lookOf(toServer(uid))?.noMarks === true && !briefOn(uid) : false);
 /** Why `uid` takes no mark from me: only the people they follow, or nobody (an older server: nobody). */
 export const marksRefusalOf = (uid: string): MarkRefusal => (lookOf(toServer(uid))?.marksFrom === 'following' ? 'following' : 'nobody');
 /** The marks on `uid`'s photo as this phone has them (their look, the room's packets, my own sends). */
@@ -28,6 +32,17 @@ export const photoMarksOf = (uid: string) => {
   const key = markKeyOf(uid);
   return key ? marksOf(key) : [];
 };
+
+/**
+ * The line before a gift to one person outside a room (components/profile-gift-sheet noteOf): their photo already shows a
+ * mark (it goes as a plain gift), or the mark shows a few seconds. Null for any other gift.
+ */
+export function markSendNote(g: { id: string; name: string }, uid: string, name: string): string | null {
+  const rule = giftMarkOf(g.id);
+  const short = briefMarks(rule, [uid], briefOn, photoMarksOf, serverNow());
+  if (short.kept.length || keepingMarks(rule, [uid], photoMarksOf, serverNow()).length) return keptLine(g, [uid], () => name, 1);
+  return short.brief.length ? briefLine([uid], briefSeconds(), () => name, 1) : null;
+}
 
 /** The gift that cleans a mark of `kind` now (the cheapest on the shelves), or undefined. */
 export function cleanGiftFor(kind: string) {

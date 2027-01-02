@@ -46,6 +46,10 @@ public final class SimilarAlphaVideoModule: Module {
         view.syncAt = at
       }
 
+      Prop("soft") { (view: AlphaVideoView, soft: Bool) in
+        view.soft = soft
+      }
+
       OnViewDidUpdateProps { (view: AlphaVideoView) in
         view.applyProps()
       }

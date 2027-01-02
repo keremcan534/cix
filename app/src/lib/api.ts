@@ -704,6 +704,8 @@ export const sendGift = (to: string, giftId: string, count: number, room?: strin
     ...(place && !room ? { place } : {}),
     ...(price !== undefined ? { price } : {}),
     ...(batch && room ? { batch } : {}),
+    // Profil izleri: this app knows the short mark (lib/profile-marks 'brief'); a server before it reads nothing here.
+    brief: 1,
   });
 /** Gelir's sources: the diamonds earned in the period, by where they came from (server wallet.mjs). */
 export type IncomeSource = { key: string; label: string; diamonds: number; count: number; live: boolean };

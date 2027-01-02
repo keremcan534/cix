@@ -10230,5 +10230,12 @@
  "Bu odada zaten bir Süper Yönetici var ({0}); önce onu Yönetici yap.": "Bu otaqda artıq bir Super Admin var ({0}); əvvəlcə onu Admin et.",
  "Lv.{0} odada en fazla {1} Süper Yönetici olabilir; önce birini Yönetici yap.": "Lv.{0} otaqda ən çoxu {1} Super Admin ola bilər; əvvəlcə birini Admin et.",
  "Süper Yönetici yap (dolu)": "Super Admin et (dolu)",
- "{0} Süper Yönetici": "{0} Super Admin"
+ "{0} Süper Yönetici": "{0} Super Admin",
+ "Profilindeki {0} izi birkaç saniye içinde gider.": "Profilindəki {0} izi bir neçə saniyəyə gedəcək.",
+ "Seçtiğin kişiler seni takip etmiyor; iz {0} saniye kalır, sonra gider.": "Seçdiyin adamlar səni izləmir; iz {0} saniyə qalır, sonra gedir.",
+ "Takip etmediğin birinin izi {0} saniye kalır, sonra kendiliğinden gider.": "İzləmədiyin birinin izi {0} saniyə qalır, sonra öz-özünə gedir.",
+ "{0} kişi seni takip etmiyor; onlarda iz {1} saniye kalır, sonra gider.": "{0} nəfər səni izləmir; onlarda iz {1} saniyə qalır, sonra gedir.",
+ "{0} sana {1} attı; iz {2} saniye kalır": "{0} sənə {1} atdı; iz {2} saniyə qalır",
+ "{0} seni takip etmiyor; iz {1} saniye kalır, sonra gider.": "{0} səni izləmir; iz {1} saniyə qalır, sonra gedir.",
+ "{0}{1}: profilinde {2} saniye iz kalır": "{0}{1}: profilində {2} saniyə iz qalır"
 }

@@ -24,6 +24,7 @@ import { chooseLang, langChoice, type LangChoice } from '@/lib/language';
 import { openLegal } from '@/lib/legal';
 import { liveMode } from '@/lib/live';
 import { confirmDeleteLiveAccount, liveSignOut } from '@/lib/live/account';
+import { briefSeconds } from '@/lib/live/marks-live';
 import { useLivePrivacy, usePerkChoice, usePrivacyPerks, usePrivacySetter, type PrivacyKey } from '@/lib/live/privacy';
 import { privacyShown, type OnChoice } from '@/lib/privacy-perks';
 import { useEventReminderSetting } from '@/lib/live/event-reminders';
@@ -331,10 +332,11 @@ export default function SettingsScreen() {
           {/* Hemen Tanış's card when a streamer waits: the same switch as the smiley's (components/message-prefs). */}
           {live && me.gender === 'Erkek' && <PrivacyToggle k="matchCards" icon="heart-outline" title="Tanışma isteği al" subtitle="Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz." />}
           {live && <ListRow icon="shield-half-outline" title="Koruma" subtitle="Korumayı kapat ya da koruma alanı eşiğini ayarla." onPress={() => router.push({ pathname: '/koruma', params: { ayar: '1' } })} />}
-          {/* Profil izleri (server/api/privacy.mjs marksFrom): a gift that leaves a mark from anyone else is refused before
-              any coin moves. "Yalnız takip ettiklerim" is the default, also for whoever never chose. */}
+          {/* Profil izleri (server/api/privacy.mjs marksFrom): from anyone else a mark shows a few seconds (an older
+              app's gift is refused before any coin moves). "Yalnız takip ettiklerim" is the default, also for whoever never chose. */}
           <ListBlock title="Kimler profilime iz bırakabilir?">
             <Text style={styles.blockHint}>Muzip hediyelerden iz bırakanlar (💩, kırık cam). Yeni izler için geçerli; olan iz kalır.</Text>
+            {briefSeconds() > 0 && settings.marksFrom === 'following' && <Text style={styles.blockHint}>Takip etmediğin birinin izi {briefSeconds()} saniye kalır, sonra kendiliğinden gider.</Text>}
             <ChoiceChips
               value={settings.marksFrom}
               options={[

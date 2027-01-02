@@ -43,6 +43,7 @@ internal class AlphaVideoRenderer(private val output: SurfaceTexture) : SurfaceT
   private var uTexMatrix = 0
   private var uHalfTexel = 0
   private var uSampler = 0
+  private var uSoft = 0
   private var videoTexture: SurfaceTexture? = null
   private var videoSurface: Surface? = null
   private var hasFrame = false
@@ -52,6 +53,7 @@ internal class AlphaVideoRenderer(private val output: SurfaceTexture) : SurfaceT
 
   @Volatile private var videoWidth = 0
   @Volatile private var videoHeight = 0
+  @Volatile private var soft = false
 
   fun start(onVideoSurface: (Surface) -> Unit, onFailure: (String) -> Unit) {
     handler.post {
@@ -69,6 +71,13 @@ internal class AlphaVideoRenderer(private val output: SurfaceTexture) : SurfaceT
   fun setVideoSize(width: Int, height: Int) {
     videoWidth = width
     videoHeight = height
+    redraw()
+  }
+
+  /** The picture fades out to nothing round an oval touching its four sides. */
+  fun setSoft(value: Boolean) {
+    if (soft == value) return
+    soft = value
     redraw()
   }
 
@@ -131,6 +140,7 @@ internal class AlphaVideoRenderer(private val output: SurfaceTexture) : SurfaceT
     uTexMatrix = GLES20.glGetUniformLocation(program, "uTexMatrix")
     uHalfTexel = GLES20.glGetUniformLocation(program, "uHalfTexel")
     uSampler = GLES20.glGetUniformLocation(program, "uTexture")
+    uSoft = GLES20.glGetUniformLocation(program, "uSoft")
 
     val ids = IntArray(1)
     GLES20.glGenTextures(1, ids, 0)
@@ -193,6 +203,7 @@ internal class AlphaVideoRenderer(private val output: SurfaceTexture) : SurfaceT
         GLES20.glUniform1i(uSampler, 0)
         GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
         GLES20.glUniform1f(uHalfTexel, 0.5f / vh)
+        GLES20.glUniform1f(uSoft, if (soft) 1f else 0f)
         quad.position(0)
         GLES20.glVertexAttribPointer(aPosition, 2, GLES20.GL_FLOAT, false, 16, quad)
         GLES20.glEnableVertexAttribArray(aPosition)
@@ -282,8 +293,10 @@ internal class AlphaVideoRenderer(private val output: SurfaceTexture) : SurfaceT
       uniform float uHalfTexel;
       varying vec2 vColor;
       varying vec2 vAlpha;
+      varying vec2 vPlace;
       void main() {
         gl_Position = aPosition;
+        vPlace = aUv * 2.0 - 1.0;
         float colorV = 0.5 + uHalfTexel + (0.5 - uHalfTexel) * aUv.y;
         float alphaV = (0.5 - uHalfTexel) * aUv.y;
         vColor = (uTexMatrix * vec4(aUv.x, colorV, 0.0, 1.0)).xy;
@@ -298,9 +311,13 @@ internal class AlphaVideoRenderer(private val output: SurfaceTexture) : SurfaceT
       uniform samplerExternalOES uTexture;
       varying vec2 vColor;
       varying vec2 vAlpha;
+      varying vec2 vPlace;
+      uniform float uSoft;
       void main() {
         vec3 rgb = texture2D(uTexture, vColor).rgb;
         float a = clamp(dot(texture2D(uTexture, vAlpha).rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+        // smoothstep's edges in rising order: the other way round is undefined in GLSL.
+        a *= 1.0 - uSoft * smoothstep(0.7, 1.0, length(vPlace));
         gl_FragColor = vec4(rgb * a, a);
       }
     """.trimIndent()

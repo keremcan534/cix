@@ -10,7 +10,9 @@
 //     showing (kind stack 'refresh': the old row expires; 'replace': it is set aside as 'replaced', the record alone);
 //   - who may leave one is the receiver's Gizlilik choice (privacy.mjs marksFrom: everyone, the people they follow —
 //     the default, also for whoever never chose —, nobody; "Profilime iz bırakılmasın" is nobody): anyone else is
-//     refused before any coin moves (403 marks_off / marks_following), each receiver of a send to many on their own;
+//     refused before any coin moves (403 marks_off / marks_following), each receiver of a send to many on their own.
+//     Since 2 Jan 2027 "the people they follow" doesn't refuse an app that knows the short mark (`brief`): the gift goes
+//     and its mark, of any kind, shows BRIEF_SECONDS on the phones, with no row; nobody still refuses;
 //   - the choice blocks new marks only: the ones showing stay; nobody takes their own mark off for free (the owners'
 //     decision, docs/DENETIM.md): it comes off with a cleaning gift, by time, by staff, or when they block its leaver;
 //   - a cleaning gift on a clean profile is a plain gift; no limit on how often.
@@ -33,7 +35,7 @@ import { allGifts, giftEmojiOf, giftNameOf, giftWordOf } from './custom-gifts.mj
 import { live } from './live-settings.mjs';
 import { kindsCatalog, markKindOf, markKindOn } from './mark-kinds.mjs';
 import { panelDetail } from './panel.mjs';
-import { KIND, MARK_GIFTS, MARK_ROLES, hoursFor, keptNote, markPushText, marksAllow, marksRuleOf } from './profile-mark-rules.mjs';
+import { BRIEF_SECONDS, KIND, MARK_GIFTS, MARK_ROLES, hoursFor, keptNote, markPushText, marksAllow, marksRuleOf } from './profile-mark-rules.mjs';
 
 /** Profil izleri run (Canlı ayarlar › Profil izleri › süre above 0). */
 export const marksOn = (s = live()) => Number(s.markHours) > 0;
@@ -91,11 +93,13 @@ function marksRefusal(rule, name, gift) {
  *     (the later of its end and now + this gift's minutes, so a short gift can't cut a long one); the one before
  *     expires now (kind stack 'refresh') or is set aside as 'replaced' (stack 'replace': only the record differs);
  *   - none: its own row, now + its minutes.
+ * `brief`: the sender's app knows the short mark: someone who takes marks only from the people they follow isn't refused,
+ * the mark shows BRIEF_SECONDS and leaves no row ({ role: 'brief' }; any mark showing: 'kept').
  * Each row is written once. A clean takes the kind's showing mark off (none: a plain gift). Null when nothing changed;
  * else what the room's packet and the answer carry (`minutes`: how long it shows from now, `hours` rounded up for an
  * app before minutes; `again`: the same kind was showing).
  */
-export async function markGift(c, { gift, from, to, eventId, s = live() }) {
+export async function markGift(c, { gift, from, to, eventId, brief = false, s = live() }) {
   const rule = gift.mark;
   if (!rule || !marksOn(s) || !markKindOn(rule.kind)) return null;
   if (rule.role === 'leave') {
@@ -107,11 +111,16 @@ export async function markGift(c, { gift, from, to, eventId, s = live() }) {
       )
     ).rows[0];
     const allowed = marksRuleOf(who?.profile_marks ?? true, who?.marks_from);
-    if (!marksAllow(allowed, who?.follows_sender === true)) throw marksRefusal(allowed, who?.name, gift);
+    const short = !marksAllow(allowed, who?.follows_sender === true);
+    if (short && !(brief && allowed === 'following')) throw marksRefusal(allowed, who?.name, gift);
     const minutes = markMinutesOf(rule, s);
     // Their users row is locked (the gift's): nothing else writes their marks meanwhile. A kind turned off doesn't
     // show, so it doesn't count as the one showing.
     const showing = (await c.query('SELECT id, kind FROM profile_marks WHERE user_id = $1 AND cleared_at IS NULL AND expires_at > now() ORDER BY id', [to])).rows.filter((m) => markKindOn(m.kind));
+    if (short) {
+      if (showing.length) return { role: 'kept', kind: showing[0].kind, note: keptNote(who?.name, gift.name) };
+      return { role: 'brief', kind: rule.kind, gift: gift.id, emoji: gift.emoji, seconds: BRIEF_SECONDS };
+    }
     const same = showing.filter((m) => m.kind === rule.kind).map((m) => m.id);
     if (!same.length && showing.length) return { role: 'kept', kind: showing[0].kind, note: keptNote(who?.name, gift.name) };
     // The new row first, its end read from the one(s) showing in the same statement (never shorter), then those end.
@@ -205,12 +214,12 @@ export function withMarks(gifts, level, s = live()) {
 
 /**
  * GET /api/catalog's `marks`: whether Profil izleri run and the Canlı ayar's hours (level 1); level 2 adds the same in
- * minutes, the kinds (mark-kinds.mjs kindsCatalog: name, overlay picture, minutes, stack) and the server's clock, which
+ * minutes, `brief` (the seconds a mark shows on someone who doesn't follow its sender: a send may say `brief: 1`), the kinds (mark-kinds.mjs kindsCatalog: name, overlay picture, minutes, stack) and the server's clock, which
  * the app hides a mark by (its own clock may be off).
  */
 export const marksInfo = (s = live(), level = 1) => {
   const hours = Number(s.markHours) || 0;
-  return level >= 2 ? { on: marksOn(s), hours, minutes: hours * 60, kinds: kindsCatalog(), serverNow: new Date().toISOString() } : { on: marksOn(s), hours };
+  return level >= 2 ? { on: marksOn(s), hours, minutes: hours * 60, kinds: kindsCatalog(), brief: BRIEF_SECONDS, serverNow: new Date().toISOString() } : { on: marksOn(s), hours };
 };
 
 /** Tells the rooms `uid` is in that their marks changed (their look); best effort. */

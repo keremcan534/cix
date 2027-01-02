@@ -87,7 +87,7 @@ import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
 import { refreshAutoWords, startAutoWords, stopAutoWords } from './auto-words.mjs';
 import { startFxOrder, stopFxOrder } from './fx-order.mjs';
-import { allGifts, customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
+import { allGifts, customGiftRoutes, refreshCustomGifts, sendCustomFx, sendOpeningFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
 import { luckyRoutes } from './lucky.mjs';
 import { refreshLuckyArt, sendLuckyFx, startLuckyArt, stopLuckyArt } from './lucky-art.mjs';
 import { addCatalogPack, emojiRoutes, refreshEmoji, startEmoji, stopEmoji } from './emoji.mjs';
@@ -678,6 +678,7 @@ const server = http.createServer(async (req, res) => {
       else if (name.startsWith('r/')) await sendRocketFx(req, res, name.slice(2));
       // A Şanslı package's video (lucky-art.mjs).
       else if (name.startsWith('l/')) await sendLuckyFx(req, res, name.slice(2));
+      else if (name.startsWith('o/')) await sendOpeningFx(req, res, name.slice(2));
       else if (name.startsWith('d/')) sendDanceFile(req, res, name.slice(2));
       else if (name.startsWith('art/')) sendArt(req, res, name.slice(4));
       else sendFx(req, res, name);

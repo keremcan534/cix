@@ -148,6 +148,13 @@ export const marksRuleOf = (profileMarks, marksFrom) => (profileMarks === false 
 /** Whether `rule` lets a sender the receiver follows (`followed`) or not leave a mark. */
 export const marksAllow = (rule, followed) => rule === 'everyone' || (rule === 'following' && followed);
 
+/**
+ * A mark from someone the receiver doesn't follow, when their rule is "Yalnız takip ettiklerim" (the owners' decision,
+ * 2 Jan 2027; every gift that leaves a mark, whatever its kind): the gift goes and the mark shows this many seconds, then
+ * goes by itself. Only the phones show it: no row, so no look, profile or push says it. An app before it is refused.
+ */
+export const BRIEF_SECONDS = 10;
+
 // --- A kind's overlay picture (mark-kinds.mjs, tools/mark-art-check.py) -------------------------------------------
 /**
  * What an uploaded overlay must be: a still, square PNG or WebP of 256–2048 px with an alpha channel, at most 10 MB;

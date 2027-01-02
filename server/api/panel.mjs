@@ -57,6 +57,7 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/gifts',
   'POST /api/admin/gifts',
   'POST /api/admin/gifts/update',
+  'POST /api/admin/gifts/opening',
   'POST /api/admin/gifts/reset',
   'POST /api/admin/gifts/delete',
   'POST /api/admin/gifts/order',

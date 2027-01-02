@@ -14,6 +14,7 @@ import { useFxPlaying } from '@/lib/fx-busy';
 import { fetchIcons, iconOrder } from '@/lib/gift-icons';
 import { fxMedia, fxMediaKept, resumeFx, setFxVideos, warmFx, type FxMedia } from '@/lib/fx-videos';
 import { fxSafetyMs } from '@/lib/fx-videos-core';
+import { hitAt } from '@/lib/seat-fx';
 import { plateLayout, plateText, type Plate } from '@/lib/shop-live-core';
 import { remoteIconOf, roomGiftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { useSettings } from '@/store';
@@ -31,6 +32,10 @@ export type { FxMedia };
 const VIDEO_FAILS = 2;
 let videoFails = 0;
 const videosWork = () => alphaVideoAvailable && videoFails < VIDEO_FAILS;
+
+/** Another player of the clips (components/fx/seat-video) had one ready, or none of its own played. */
+export const videoPlayed = () => void (videoFails = 0);
+export const videoFailed = () => void (videoFails += 1);
 
 /** A gift picked in a gift box: its clip comes now if it isn't on the phone yet (lib/fx-videos warmFx). */
 export const warmGiftVideo = (giftId: string) => {
@@ -170,16 +175,42 @@ export function FxVideoSync() {
 /** A clip whose player hasn't got ready by then is given up on (the next effect comes). */
 const START_TIMEOUT_MS = 6000;
 
-export function VideoFx({ media, muted = true, onDone, children }: { media: FxMedia; muted?: boolean; onDone: () => void; children?: ReactNode }) {
+/** How long before an opening's end the gift's own video is made ready behind it, so it starts as the opening goes. */
+const READY_AHEAD_MS = 700;
+/**
+ * A gift's opening video (media.open: over the whole screen, once), then the gift's own: `children(hold)` comes a moment
+ * before the opening ends, held on its first frame, and is let go as it ends. No opening: the gift's own at once. Never two
+ * playing together, and two players only for that moment.
+ */
+export function OpeningFx({ media, muted, children }: { media: FxMedia; muted?: boolean; children: (hold: boolean) => ReactNode }) {
+  const [at, setAt] = useState<'open' | 'near' | 'over'>(media.open ? 'open' : 'over');
+  return (
+    <>
+      {at !== 'open' && children(at === 'near')}
+      {at !== 'over' && media.open && (
+        <VideoFx media={media.open} muted={muted} hitMs={Math.max(0, media.open.ms - READY_AHEAD_MS)} onHit={() => setAt((x) => (x === 'open' ? 'near' : x))} onDone={() => setAt('over')} />
+      )}
+    </>
+  );
+}
+
+/**
+ * `onHit`: `hitMs` into the clip; for a gift of its receivers' (media.seat) played here in the middle that is when it hits
+ * (lib/seat-fx hitAt). `hold`: ready on its first frame, not started (OpeningFx).
+ */
+export function VideoFx({ media, muted = true, hold = false, hitMs = media.seat ? hitAt(media.ms, media.seat.hit) : null, onHit, onDone, children }: { media: FxMedia; muted?: boolean; hold?: boolean; hitMs?: number | null; onHit?: () => void; onDone: () => void; children?: ReactNode }) {
   const done = useRef(onDone);
+  const hit = useRef(onHit);
   useEffect(() => {
     done.current = onDone;
+    hit.current = onHit;
   });
   useFxPlaying();
   // The clip waits, paused on its first frame, until its player is ready and the screen has drawn two more frames,
   // then plays from the start with its banner. Started as soon as it was ready, a clip opening on a busy screen (a
   // room coming up) ran on unseen while the phone was stuck and showed up halfway through.
-  const [playing, setPlaying] = useState(false);
+  const [set, setSet] = useState(false);
+  const playing = set && !hold;
   const live = useRef(true);
   useEffect(
     () => () => {
@@ -187,9 +218,14 @@ export function VideoFx({ media, muted = true, onDone, children }: { media: FxMe
     },
     [],
   );
+  useEffect(() => {
+    if (!playing || hitMs === null) return;
+    const t = setTimeout(() => hit.current?.(), hitMs);
+    return () => clearTimeout(t);
+  }, [playing, hitMs]);
   const ready = () => {
     videoFails = 0;
-    requestAnimationFrame(() => requestAnimationFrame(() => live.current && setPlaying(true)));
+    requestAnimationFrame(() => requestAnimationFrame(() => live.current && setSet(true)));
   };
   const failed = () => {
     // Behind another app the player never gets ready: that says nothing about whether it can.
@@ -222,9 +258,9 @@ export function VideoFx({ media, muted = true, onDone, children }: { media: FxMe
 }
 
 /** A gift's video with a line naming who sent it to whom. */
-export function GiftVideoFx({ media, fromName, toText, giftName, count, muted, onDone }: { media: FxMedia; fromName: string; toText: string; giftName: string; count: number; muted?: boolean; onDone: () => void }) {
+export function GiftVideoFx({ media, fromName, toText, giftName, count, muted, hold, onHit, onDone }: { media: FxMedia; fromName: string; toText: string; giftName: string; count: number; muted?: boolean; hold?: boolean; onHit?: () => void; onDone: () => void }) {
   return (
-    <VideoFx media={media} muted={muted} onDone={onDone}>
+    <VideoFx media={media} muted={muted} hold={hold} onHit={onHit} onDone={onDone}>
       <View style={s.banner}>
         <Text style={s.bannerText} numberOfLines={1}>
           {fromName} → {toText} · {giftName}

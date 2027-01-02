@@ -1,7 +1,7 @@
 // Gifts at the server's price, and the rankings they feed.
 //
 //   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&shopfree=1][&marks=1][&marks=2][&bondlooks=1][&roombg=1][&giftcats=1][&shoplooks=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
-//   POST /api/gifts/send  { to, giftId, count, price?, room?, place?, ref } → { user, replay, total, mark?, markNote? }  (place: chat|moment|profile|family)
+//   POST /api/gifts/send  { to, giftId, count, price?, room?, place?, ref, brief? } → { user, replay, total, mark?, markNote? }  (place: chat|moment|profile|family)
 //   GET  /api/rankings?board=wealth|charm|agency&period=day|week|month → { rows }  (agency: rows carry agency, not user)
 //
 // The sender's coins become the recipient's diamonds 1 to 1 (app/src/data/rules.ts creatorDiamondsPerCoin);
@@ -391,7 +391,7 @@ export const giftRoutes = {
       eventAt = Number(g.rows[0].at_us);
       // Profil izleri: a mark left or cleaned; refused (nothing moves) for someone who refuses marks; a plain gift (the
       // answer's markNote says so) while they show a mark of another kind.
-      const did = await markGift(c, { gift, from: u.id, to, eventId, s });
+      const did = await markGift(c, { gift, from: u.id, to, eventId, brief: b.brief === 1, s });
       mark = did?.role === 'kept' ? null : did;
       markNote = did?.role === 'kept' ? did.note : null;
       // A gift from a chat shows in that chat, for both of them (a line of its own; no message price). Its ref is a
@@ -451,7 +451,7 @@ export const giftRoutes = {
       announceGift(lkRoom, packet, counts ? { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total } : null);
     }
     // A mark left or cleaned from a profile or a chat: the rooms they sit in redraw their face.
-    if (!out.replay && mark && !lkRoom) void announceMarks(to).catch(() => {});
+    if (!out.replay && mark && mark.role !== 'brief' && !lkRoom) void announceMarks(to).catch(() => {});
     // A new room level: the room's phones read the room again (more mics from Lv.8 on).
     if (!out.replay && levelUp && lkRoom) announceRoom(lkRoom);
     // Patron koltuğu: the room hears who sat, took it or whose time ended.
