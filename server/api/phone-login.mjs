@@ -2,7 +2,7 @@
 // tanımlayabilelim"). An account opened with Google, Apple or e-mail does not sign in by SMS, its number is only a badge.
 // The panel's Süper yönetici names a number for such an account (admin.mjs POST /api/admin/users/phone-login); who proves
 // that number with an SMS code within PHONE_LOGIN_DAYS signs in to it (auth.mjs accountFor). Only then is the number
-// written to the account, so a wrong one never stands there as verified. Table phone_logins (356).
+// written to the account, so a wrong one never stands there as verified. Table phone_logins (359).
 import { HttpError, canSignIn, db } from './core.mjs';
 import { systemNotice } from './system-notices.mjs';
 

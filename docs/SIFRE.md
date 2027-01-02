@@ -38,7 +38,7 @@ Hesap ve güvenlik › Giriş** (1 Ocak 2027, sahiplerin isteği):
   Numara ancak o anda hesaba yazılır ve kalıcı giriş yolu olur. Google girişi de durur.
 - Başka hesabın numarası, kod gitmeyen ülke ve mağaza inceleme numarası kabul edilmez. Yeni numara bekleyenin yerine geçer.
 - Denetim kaydına gerekçe ve gizlenmiş numara yazılır (`phone_login_grant`); hesaba güvenlik bildirimi gider.
-- Tablo: `phone_logins` (356). Test: `server/api/test/phone-login-grant.test.mjs`.
+- Tablo: `phone_logins` (359). Test: `server/api/test/phone-login-grant.test.mjs`.
 
 ## Güvenlik (`server/api/password.mjs`)
 

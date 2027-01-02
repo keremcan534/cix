@@ -370,7 +370,7 @@ başına sınırlar ve risk puanıyla sınırlıdır (giriş kodu, oturum ya da 
 | --- | --- |
 | `store_packages` | Paketler; fiyat ya da jeton değişince `rev` artar, silinmez (`retired_at`) |
 | `store_settings`, `store_settings_log` | Ayarlar (tek satır, sürümlü) ve her değişikliğin önce/sonrası |
-| `store_orders` | Siparişler: kişi, paket, fiyat, sağlayıcı, ödeme no, durum, risk, onaylanan sözleşme, IP, cihaz; `channel` (göç 355): nereden verildiği, `android`, `iphone` (kendi imzaladığımız sürüm) ya da `web`. Siparişi alan yol yazar, istekten okunmaz |
+| `store_orders` | Siparişler: kişi, paket, fiyat, sağlayıcı, ödeme no, durum, risk, onaylanan sözleşme, IP, cihaz; `channel` (göç 358): nereden verildiği, `android`, `iphone` (kendi imzaladığımız sürüm) ya da `web`. Siparişi alan yol yazar, istekten okunmaz |
 | `store_order_events` | Bir siparişin her durum değişikliği (kim, neden) |
 | `store_webhook_events` | Gelen her bildirim; `UNIQUE (provider, event_id)` |
 | `store_login_codes` | Giriş kodlarının özeti (kod saklanmaz), 2 gün |
