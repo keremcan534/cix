@@ -3,7 +3,8 @@
 Sahip, 2 Ocak 2027: Google reklamından gelenlerin kaçı üyelikten sonraki 7 gün içinde ilk gerçek jeton ödemesini yapıyor,
 bir ilk alıcı kaça geliyor? Ayrıca yayıncı başına 6 aktif erkek hedefi; aktif sayılmak için ödeme gerekmez.
 
-Yeni ölçüm aracı (Firebase Analytics, ikinci bir SDK) eklenmedi, Google'a hiçbir şey gönderilmez. Sonuç kendi kayıtlarımızdandır:
+Bu rapor kendi kayıtlarımızdandır ve herkesi sayar; Google'a giden ayrı ve izinli ölçüm: [`GOOGLE_OLCUMU.md`](GOOGLE_OLCUMU.md).
+Kaynağı:
 `server/api/ad-buyers.mjs` (`GET /api/admin/ads/first-buyers?from=&to=`), panelde Muhasebe › Reklam ödemeleri › **İlk alıcılar**.
 
 | İstenen | Nereden |
