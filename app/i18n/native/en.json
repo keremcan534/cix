@@ -2,6 +2,7 @@
   "ios": {
     "NSCameraUsageDescription": "We need your camera so you can take photos, be seen in video calls and matches, appear on a camera seat and take a selfie to verify you are a real person.",
     "NSMicrophoneUsageDescription": "We need your microphone so you can talk in voice rooms and make voice and video calls.",
+    "NSScreenCaptureUsageDescription": "We need screen sharing permission so you can share the music playing on your phone with the room. Your screen is not recorded or shown; only the sound goes to the room.",
     "NSPhotoLibraryUsageDescription": "We need access to your photos so we can show your recent photos when you pick one. Only the photo you choose is used.",
     "NSFaceIDUsageDescription": "Similar Club can use Face ID to keep your account secure.",
     "NSLocationWhenInUseUsageDescription": "We use your approximate location to show people near you in Nearby. Your exact location is not collected or shown to anyone.",

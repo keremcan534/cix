@@ -1,13 +1,13 @@
-// Telefon sesi (Android 10 and newer): what other apps play on the phone goes to the room in the mic's track, mixed in
-// after the voice's own cleaning (android/, PhoneCapture and PhoneMix). Android asks the user itself every time, with
-// its screen-capture question; no picture is ever taken. Not on iPhone or the web: they give no app another one's sound.
+// Telefon sesi (Android 10 and newer, iOS 27.2 and newer): what other apps play on the phone goes to the room in the mic's
+// track, mixed in after the voice's own cleaning (android/ and ios/, PhoneCapture and PhoneMix). The phone asks the user
+// itself every time, with its screen-capture question; no picture is ever used. Not on the web.
 import { requireOptionalNativeModule } from 'expo';
 
-/** What Android's question and the start came to: "refused" by the user, "mic": no microphone permission. */
+/** What the phone's own question and the start came to: "refused" by the user, "mic": no microphone permission. */
 export type PhoneSoundStart = 'on' | 'refused' | 'mic' | 'error';
-/** Why it ended by itself: the notification's button, Android (its own stop, the lock screen), or a failure. */
+/** Why it ended by itself: the user outside the app (Android's notification, iPhone's own sign), the phone, or a failure. */
 export type PhoneSoundEnd = 'user' | 'system' | 'error';
-/** The words of its notification; the app gives them in the user's language. */
+/** The words of its notification (Android); the app gives them in the user's language. */
 export type PhoneSoundTexts = { title: string; text: string; stop: string; channel: string; pausedTitle: string; pausedText: string };
 
 const native = requireOptionalNativeModule<{
@@ -29,7 +29,7 @@ export function phoneSoundAvailable(): boolean {
   }
 }
 
-/** Asks the user (Android's own question) and starts. Never throws. */
+/** Asks the user (the phone's own question) and starts. Never throws. */
 export async function startPhoneSound(texts: PhoneSoundTexts): Promise<PhoneSoundStart> {
   try {
     const r = await native?.start(texts);

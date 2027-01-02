@@ -120,7 +120,7 @@ describe('iPhone: oda kamerası arka planda', () => {
   test('uygulama iPhone’da açık, iOS’un iki şartı app.json ve modülde', () => {
     assert.equal(camAwayOn('ios'), true);
     const ios = JSON.parse(read('app.json')).expo.ios;
-    assert.deepEqual(ios.infoPlist.UIBackgroundModes, ['audio', 'voip']);
+    assert.deepEqual(ios.infoPlist.UIBackgroundModes, ['audio', 'voip', 'screen-capture']);
     const swift = read('modules/similar-beauty/ios/CameraAway.swift');
     assert.match(swift, /isPictureInPictureSupported\(\) && AVCaptureSession\(\)\.isMultitaskingCameraAccessSupported/);
     assert.deepEqual(JSON.parse(read('modules/similar-beauty/expo-module.config.json')).apple.modules, ['SimilarBeautyModule', 'CameraAwayModule']);
