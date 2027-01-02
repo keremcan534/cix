@@ -29,6 +29,7 @@ import { NearbyKeeper } from '@/components/nearby-keeper';
 import { FeatureGate, RemoteControl } from '@/components/remote-control';
 import { ASKS_REVIEW, PlayReview } from '@/components/play-review';
 import { RelationshipCelebration } from '@/components/relationship-celebration';
+import { ReportWhere } from '@/components/report-where';
 import { RoomHost } from '@/components/room/room-host';
 import { SanctionLayer } from '@/components/sanction-screen';
 import { SharedSongs } from '@/components/shared-songs';
@@ -41,7 +42,7 @@ import { startGoogleMeasure } from '@/lib/google-measure';
 import { installCrashGuard, markStarted } from '@/lib/crash-guard';
 import { startNativeGc } from '@/lib/native-gc';
 import { preloadState } from '@/lib/persist';
-import { initReporting } from '@/lib/reporting';
+import { initReporting, reportingOn } from '@/lib/reporting';
 import { watchInstallSource } from '@/lib/install-source';
 import { readInstallReferrer } from '@/lib/invite-pending';
 import { setNavigationReady } from '@/lib/router';
@@ -134,6 +135,7 @@ export default function RootLayout() {
   return (
     <AppProvider onReady={hideSplash}>
       <NavigationReady />
+      {reportingOn() && <ReportWhere />}
       <ThemeProvider value={theme}>
         <StatusBar style="light" />
         {/* A touch anywhere: the room ranking's AFK check (lib/room-activity-core); the touch goes on as before. */}
