@@ -10241,5 +10241,11 @@
  "{0} kişi seni takip etmiyor; onlarda iz {1} saniye kalır, sonra gider.": "{0} people don’t follow you; on them the mark stays {1} seconds, then goes away.",
  "{0} sana {1} attı; iz {2} saniye kalır": "{0} threw {1} at you; the mark stays {2} seconds",
  "{0} seni takip etmiyor; iz {1} saniye kalır, sonra gider.": "{0} doesn’t follow you; the mark stays {1} seconds, then goes away.",
- "{0}{1}: profilinde {2} saniye iz kalır": "{0}{1}: a mark stays on their profile for {2} seconds"
+ "{0}{1}: profilinde {2} saniye iz kalır": "{0}{1}: a mark stays on their profile for {2} seconds",
+ "Daha sonra": "Later",
+ "Değerlendir": "Rate",
+ "Google Play açılamadı": "Google Play couldn’t be opened",
+ "Similar Club’ı Google Play’de değerlendir": "Rate Similar Club on Google Play",
+ "Yorumun, yeni insanların bizi bulmasına yardım eder.": "Your review helps new people find us.",
+ "İnternetini kontrol edip daha sonra yeniden dene.": "Check your internet connection and try again later."
 }
