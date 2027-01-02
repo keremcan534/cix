@@ -183,12 +183,12 @@ export async function appleTransaction(u, productId, transactionId) {
   const headers = { authorization: `Bearer ${appleJwt()}` };
   let info = null;
   let sandbox = false;
-  let refused = false;
+  let refused = 0;
   for (const host of [APPLE_API, APPLE_SANDBOX_API]) {
     const r = await fetch(`${host}/inApps/v1/transactions/${transactionId}`, { headers, signal: AbortSignal.timeout(10_000) });
     if (r.status === 404) continue;
     if (r.status === 401 && host === APPLE_API) {
-      refused = true;
+      refused = r.status;
       continue;
     }
     if (!r.ok) throw new Error(`apple verify ${r.status}`);
@@ -196,7 +196,7 @@ export async function appleTransaction(u, productId, transactionId) {
     sandbox = host === APPLE_SANDBOX_API;
     break;
   }
-  if (!info && refused) throw new Error('apple verify 401');
+  if (!info && refused) throw new Error(`apple verify ${refused}`);
   if (!info) throw new HttpError(400, 'Satın alma bulunamadı');
   // TestFlight, review and sandbox testers: no money was paid.
   sandbox ||= info.environment !== undefined && info.environment !== 'Production';
