@@ -28,7 +28,7 @@ const KIND_NAME = Object.freeze({
 const MAX_ITEMS = 300;
 const MAX_TOP = 20;
 
-/** Çarşı's rows of [$2, $3); the WHERE's first part is migration 363's index, word for word. */
+/** Çarşı's rows of [$2, $3); the WHERE's first part is migration 364's index, word for word. */
 const ROWS = `
   WITH r AS MATERIALIZED (
     SELECT g.id, g.user_id, g.amount, g.reason, g.created_at, g.channel, g.detail, ${kindSql('g')} AS what
