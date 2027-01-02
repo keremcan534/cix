@@ -172,6 +172,10 @@ function appleJwt() {
  * the checks every App Store purchase gets: sandbox only with ALLOW_SANDBOX_PURCHASES=1, our app and this product,
  * not revoked, and the account the app linked. Coin packs here; the VIP subscription (vip.mjs) reads its
  * expiresDate and originalTransactionId off `info`.
+ *
+ * Until the app's first App Store release Apple's production address answers our key 401, for every transaction. The
+ * sandbox is asked then too, so a TestFlight purchase is refused as the test purchase it is (402) and not as a store
+ * that is down (503) at every start of that phone. One the sandbox doesn't know stays a failed check: it may be paid.
  */
 export async function appleTransaction(u, productId, transactionId) {
   if (!env.APPLE_IAP_KEY_ID || !env.APPLE_IAP_ISSUER_ID || !env.APPLE_IAP_PRIVATE_KEY) throw new HttpError(503, 'App Store ödemesi henüz ayarlı değil');
@@ -179,14 +183,20 @@ export async function appleTransaction(u, productId, transactionId) {
   const headers = { authorization: `Bearer ${appleJwt()}` };
   let info = null;
   let sandbox = false;
+  let refused = false;
   for (const host of [APPLE_API, APPLE_SANDBOX_API]) {
     const r = await fetch(`${host}/inApps/v1/transactions/${transactionId}`, { headers, signal: AbortSignal.timeout(10_000) });
     if (r.status === 404) continue;
+    if (r.status === 401 && host === APPLE_API) {
+      refused = true;
+      continue;
+    }
     if (!r.ok) throw new Error(`apple verify ${r.status}`);
     info = jwtPart((await r.json()).signedTransactionInfo, 1);
     sandbox = host === APPLE_SANDBOX_API;
     break;
   }
+  if (!info && refused) throw new Error('apple verify 401');
   if (!info) throw new HttpError(400, 'Satın alma bulunamadı');
   // TestFlight, review and sandbox testers: no money was paid.
   sandbox ||= info.environment !== undefined && info.environment !== 'Production';
