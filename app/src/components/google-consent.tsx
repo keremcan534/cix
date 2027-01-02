@@ -18,7 +18,7 @@ export function GoogleConsentBox() {
       <Ionicons name={allowed ? 'checkbox' : 'square-outline'} size={20} color={allowed ? colors.primaryText : colors.textDim} />
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>18 yaşından büyüğüm, Google ölçümüne izin veriyorum (isteğe bağlı)</Text>
-        <Text style={styles.text}>Uygulamayı kullanman, üye olman, odaya girmen, hediye göndermen ve jeton alman, telefonunun reklam kimliği ve cihaz bilgileriyle Google&apos;a bildirilir. Adın, mesajların ve sesin gitmez. Ayarlar&apos;dan kapatabilirsin.</Text>
+        <Text style={styles.text}>Uygulamayı kullanman, üye olman, odaya girmen, hediye göndermen ve jeton alman (Google Play&apos;de tutarıyla), telefonunun reklam kimliği ve cihaz bilgileriyle Google&apos;a bildirilir. Adın, mesajların ve sesin gitmez. Ayarlar&apos;dan kapatabilirsin.</Text>
       </View>
     </Pressable>
   );
@@ -31,7 +31,7 @@ export function GoogleConsentSwitch() {
     <ListSwitch
       icon="stats-chart-outline"
       title="Google ölçümü"
-      subtitle="Açıkken uygulamayı kullanman, üye olman, odaya girmen, hediye göndermen ve jeton alman, telefonunun reklam kimliği ve cihaz bilgileriyle Google'a bildirilir. Adın, mesajların ve sesin gitmez. Kapatınca yeni bilgi gitmez."
+      subtitle="Açıkken uygulamayı kullanman, üye olman, odaya girmen, hediye göndermen ve jeton alman (Google Play'de tutarıyla), telefonunun reklam kimliği ve cihaz bilgileriyle Google'a bildirilir. Adın, mesajların ve sesin gitmez. Kapatınca yeni bilgi gitmez."
       value={allowed}
       onChange={setAllowed}
     />
