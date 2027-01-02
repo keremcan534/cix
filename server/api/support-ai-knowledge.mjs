@@ -62,7 +62,7 @@ export const qa = () => [
   // Mesaj ve arama: one-on-one.mjs (photo), PHOTO_HEART_LEVEL; app components/message-prefs (the smiley on Ana Sayfa)
   [
     'Sohbette fotoğraf neden gönderilmiyor?',
-    'Onaylı kadın yayıncı erkeklere fotoğrafı hemen gönderebilir. Öteki kadın ve erkek sohbetlerinde fotoğraf, sohbetin sıcaklık Lv.3 olunca açılır; karşılıklı takip tek başına yetmez. İki kadın ya da iki erkek arasında karşılıklı takip yeterlidir. Sıcaklık, mesajlaştıkça ve hediyeyle yükselir.',
+    'Kadın ve erkek arasında fotoğraf, sohbetin sıcaklık Lv.3 olunca açılır; karşılıklı takip tek başına yetmez. İki kadın ya da iki erkek arasında karşılıklı takip yeterlidir. Sıcaklık, mesajlaştıkça ve hediyeyle yükselir.',
   ],
   ['Mesaj göndermek ücretli mi?', "Karşılıklı takipleşmediğin kişiye yazmak ücretli olabilir; öyleyse mesaj başına kaç jeton olduğu sohbette yazar. Karşılıklı takip olunca mesajlaşma ücretsizdir."],
   ['Hemen Tanış nedir, nasıl kullanılır?', "Ana Sayfa'daki ya da Odalar sekmesindeki Hemen Tanış'a dokunup sesli ya da görüntülü seç; o an uygun biriyle eşleşirsin. Ücretsiz hakkın varsa ekranda yazar, sonrası dakika ücretlidir."],

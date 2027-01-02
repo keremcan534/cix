@@ -169,15 +169,13 @@ export async function pairOf(c, me, other) {
   // trust a bad photo may be sent), nor with someone whose gender only one side has given.
   const followOpens = x.same_gender;
   // An admin and a Coins Bank account send one to anyone (owners, 30 Dec and 11 Dec 2026: the price list is a picture).
-  // So does an approved streamer writing to a man (owners, 2 Jan 2027): the level guards her from his photos, not him
-  // from hers, and without it her menu showed the paid photo alone. His to her keeps the level.
-  const anyHeat = paid && x.me_s && x.any_heat;
-  const anyPhoto = x.me_admin || x.me_bank || anyHeat;
+  const anyPhoto = x.me_admin || x.me_bank;
   const byHeart = paid || !followOpens;
   // A call nobody earns from: free while I have rights, then I pay its minutes (iPay: I'd pay for this call).
   const rights = paid ? null : await callRightsOf(c, me);
   // The heart level each call opens at. It protects the streamer from the ones who call her: none when an approved
   // streamer calls a man (owners, 27 Dec 2026). He keeps his own choices (callRefusals below).
+  const anyHeat = paid && x.me_s && x.any_heat;
   const needs = { voice: anyHeat ? 0 : s.heartVoice, video: anyHeat ? 0 : s.heartVideo };
   const call = (mode) => {
     const need = needs[mode];
