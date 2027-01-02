@@ -841,7 +841,8 @@ export function ChatThread({
         title="Fotoğraf gönder"
         options={[
           ...(freeOpen ? [{ label: 'Ücretsiz gönder', icon: 'image-outline' as const, onPress: () => void sendPhoto(false) }] : []),
-          { label: `Ücretli gönder · ${paidPrice} jeton`, icon: 'lock-closed-outline' as const, onPress: () => void sendPhoto(true) },
+          // What she earns, not what he pays (owners, 2 Jan 2027: "Ücretli gönder" wasn't understood). 1 coin = 1 diamond.
+          { label: `Özel fotoğraf gönder · ${paidPrice} elmas kazan`, icon: 'lock-closed-outline' as const, onPress: () => void sendPhoto(true) },
         ]}
         onClose={() => setPhotoChoice(false)}
       />
