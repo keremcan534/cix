@@ -29,7 +29,7 @@ const NOT_BLOCKED = (me, other) => `NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.
 
 /**
  * Görevler › "1 görüntülü arama yap": a video call I made or answered today that stayed on at least a minute (a call
- * hung up at once doesn't count). The reward is reward coins ('odul', the shop only), once a day, the Çantam gift
+ * hung up at once doesn't count). The reward is normal coins ('gorev', since 2 Jan 2027), once a day, the Çantam gift
  * of the live settings (backpack.mjs grantBackpack, under the same day's ref) and the panel's Görev ödülleri items
  * (task-rewards.mjs).
  */
@@ -180,7 +180,7 @@ export const callLogRoutes = {
     const out = await once(me.id, 'coin', ref, async (c) => {
       await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [me.id]);
       await claimRef(c, me.id, 'coin', ref);
-      await creditCoins(c, me.id, [{ channel: 'odul', amount: CALL_TASK.reward }], 'Görev ödülü: 1 görüntülü arama yap', ref, null, { detail: { task: 'calls' } });
+      await creditCoins(c, me.id, [{ channel: 'gorev', amount: CALL_TASK.reward }], 'Görev ödülü: 1 görüntülü arama yap', ref, null, { detail: { task: 'calls' } });
       backpack = await grantBackpack(c, me.id, 'call_task', ref);
       items = await grantTaskRewards(c, me.id, 'call', ref);
     });
@@ -188,7 +188,7 @@ export const callLogRoutes = {
     if (!replay) {
       // SimilarClub Sistem: the task's coins, the gift in Çantam and any items, once (the task's own ref).
       const extra = [backpack && `Çantana ${backpack.count} hediye eklendi.`, ...items.map((x) => `${x.name} (${x.days ? `${x.days} gün` : 'süresiz'}) Çantam’a eklendi.`)].filter(Boolean);
-      void bonusNotice({ target: me.id, ref, origin: 'Günlük görev', what: `${CALL_TASK.reward} ödül jetonu`, detail: extra, data: { coins: CALL_TASK.reward, backpack, items } });
+      void bonusNotice({ target: me.id, ref, origin: 'Günlük görev', what: `${CALL_TASK.reward} jeton`, detail: extra, data: { coins: CALL_TASK.reward, backpack, items } });
     }
     return { ...out, task: { ...task, claimed: true, items: await taskItems('call') }, backpack: replay ? null : backpack, items: replay ? [] : items };
   },

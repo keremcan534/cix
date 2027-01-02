@@ -608,7 +608,7 @@ const ROOM_AMOUNTS = {
 };
 /**
  * Aile's game (family-more.mjs, family-rules.mjs): each daily task's points (and the room task's minutes, the coin
- * tasks' coins per step), each weekly chest's goal and reward coins (ödül jetonu, spent in Çarşı), the least a member
+ * tasks' coins per step), each weekly chest's goal and coins (spent anywhere since 2 Jan 2027), the least a member
  * must give to open one, and the family level each theme opens at. Built from family-rules.mjs, so the defaults stay
  * today's. A change counts from the next read: today's progress is counted again with it.
  */
@@ -637,7 +637,7 @@ const FAMILY_AMOUNTS = {
   ...Object.fromEntries(
     FAMILY_CHESTS.flatMap((c) => [
       [`family_chest_${c.id}_need`, { group: 'Aile sandıkları', field: `familyChest_${c.id}_need`, chest: c.id, part: 'need', label: `${c.name}: haftalık hedef`, default: c.need, bounds: { min: 1_000, max: 100_000_000, step: 1_000 }, unit: ' güç', help: `Ailenin haftalık gücü bu kadar olunca ${c.name} açılır.`, text: (a, b) => `${c.name} ${a} → ${b} güçte açılır.` }],
-      [`family_chest_${c.id}_coins`, { group: 'Aile sandıkları', field: `familyChest_${c.id}_coins`, chest: c.id, part: 'coins', label: `${c.name}: ödül jetonu`, default: c.coins, bounds: { min: 1, max: 1_000, step: 1, money: true }, unit: ' ödül jetonu', help: `${c.name}'nı açan her üyeye verilen ödül jetonu (Çarşı'da harcanır, çekilemez). Haftada bir kez.`, text: (a, b) => `${c.name}: üye başına ${a} → ${b} ödül jetonu.` }],
+      [`family_chest_${c.id}_coins`, { group: 'Aile sandıkları', field: `familyChest_${c.id}_coins`, chest: c.id, part: 'coins', label: `${c.name}: jeton`, default: c.coins, bounds: { min: 1, max: 1_000, step: 1, money: true }, unit: ' jeton', help: `${c.name}'nı açan her üyeye verilen jeton (hediyede ve mağazada harcanır). Haftada bir kez.`, text: (a, b) => `${c.name}: üye başına ${a} → ${b} jeton.` }],
     ]),
   ),
   family_chest_min_contribution: { group: 'Aile sandıkları', field: 'familyChestMin', label: 'Sandık için en az katkı', default: CHEST_MIN_CONTRIBUTION, bounds: { min: 0, max: 1_000_000, step: 1 }, unit: '', help: 'Bir üyenin sandık açabilmesi için o hafta aileye verdiği en az katkı (hediye jetonu + görev puanı). 0: katkısız da açar.', text: (a, b) => `Sandık için en az katkı ${a} → ${b}.` },
@@ -1918,7 +1918,7 @@ export const REGISTRY = {
     field: 'backpackCallTask',
     group: 'Çantam',
     label: `Görev ödülü: çantaya ${giftName(BACKPACK_TASK_GIFT)}`,
-    help: `Günlük "1 görüntülü arama yap" görevini tamamlayana ödül jetonuyla birlikte çantasına verilen ${giftName(BACKPACK_TASK_GIFT)} (${fmt(GIFTS.get(BACKPACK_TASK_GIFT).price)} jeton değerinde). Çantadan gönderen jeton harcamaz; alanın elması 7 gün kilitli kalır, ajans komisyonu ödenmez. 0: verilmez, çantadakiler yine gönderilebilir.`,
+    help: `Günlük "1 görüntülü arama yap" görevini tamamlayana jetonla birlikte çantasına verilen ${giftName(BACKPACK_TASK_GIFT)} (${fmt(GIFTS.get(BACKPACK_TASK_GIFT).price)} jeton değerinde). Çantadan gönderen jeton harcamaz; alanın elması 7 gün kilitli kalır, ajans komisyonu ödenmez. 0: verilmez, çantadakiler yine gönderilebilir.`,
     type: 'int',
     bounds: { min: 0, max: 5, step: 1, big: 2 },
     parse: (v) => wholeOf(v, REGISTRY.backpack_call_task.bounds, 'Çantaya verilen hediye', ' adet'),

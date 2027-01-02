@@ -31,7 +31,8 @@ function collect() {
         const refusal = !!p.findParent((x) => x.isNewExpression() && x.get('callee').isIdentifier() && /Error$/.test(x.node.callee.name));
         const prop = p.findParent((x) => x.isObjectProperty() || x.isFunction());
         const field = !!prop?.isObjectProperty() && !prop.node.computed && FIELD.test(prop.node.key.name ?? prop.node.key.value ?? '');
-        if (!TURKISH.test(key) && !((refusal || field) && /[a-z]{2,} [a-z]{2,}|^[A-Z][a-z]{2,}$/.test(key.replace(/\{\d+\}/g, '')))) return;
+        // What a bonus notice gives ("25 jeton"): a notice's sentence carries it, in the phone's language.
+        if (key !== '{0} jeton' && !TURKISH.test(key) && !((refusal || field) && /[a-z]{2,} [a-z]{2,}|^[A-Z][a-z]{2,}$/.test(key.replace(/\{\d+\}/g, '')))) return;
         // A pattern ([^a-zçğ…]), an alphabet, a single letter.
         if (/\\[dpsw]|\[\^?\w-\w|^.$|^\S*[çğıöşü]{3,}\S*$/u.test(key)) return;
         (seen.get(key) ?? seen.set(key, []).get(key)).push(`${name}:${p.node.loc.start.line}`);

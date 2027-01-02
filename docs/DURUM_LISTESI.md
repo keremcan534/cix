@@ -179,7 +179,7 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 ## Paket 3'te düzelenler (Aile)
 
 - **Günlük görevler:** Sunucu, üyelerin gerçekten yaptıklarından sayıyor. Yoklama günde bir.
-- **Haftalık sandıklar:** Ailenin haftası yetince açılıyor. Ödül jetonu veriyor (sadece mağazada harcanır). Kişi başı haftada bir.
+- **Haftalık sandıklar:** Ailenin haftası yetince açılıyor. Normal jeton veriyor (2 Ocak 2027'den beri hediyede de harcanır). Kişi başı haftada bir.
 - **Aile sohbetinde hediye:** Sadece aileden birine gidiyor, sohbette görünüyor. Gelir'de ayrı satır.
 - **Ailem ekranı:**
   - bu hafta, sıra, aktif üye, öne çıkanlar
