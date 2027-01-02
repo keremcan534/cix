@@ -876,19 +876,21 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
   [`YUKLEME_KAYNAGI.md`](YUKLEME_KAYNAGI.md)
 - Google Play'den gerçek yüklemeyle denenmedi.
 
-## Google Play puan penceresi (27 Aralık 2026, yeni AAB)
+## Google Play değerlendirme penceresi (2 Ocak 2027, yeni AAB)
 
-- Google Play'in kendi yıldız verme penceresi uygulamanın içinde açılır. Ne zaman: uygulamayı en az 3 ayrı gün açmış biri,
-  en az 5 dakika kaldığı odadan kendi isteğiyle çıkıp ana sekmelerden birine dönünce, 2,5 saniye sonra. Telefon başına bir kez.
+- "Similar Club'ı Google Play'de değerlendir" adlı kendi penceremiz, iki düğmeyle: **Değerlendir** Play'deki sayfamızı açar
+  ve o telefonda bir daha sorulmaz; **Daha sonra** (geri tuşu, dışına dokunmak ve uygulamayı kapatmak da) 7 gün sonraki ilk
+  uygun çıkışta yeniden sorar. 27 Aralık'ta gelen Google'ın kendi penceresinin yerini aldı; onu gören de yeniden sorulur.
+- Ne zaman: uygulamayı en az 3 ayrı gün açmış biri, en az 5 dakika kaldığı odadan kendi isteğiyle çıkıp ana sekmelerden
+  birine dönünce, 2,5 saniye sonra.
 - Açılmaz: odadan çıkarılana, oda kapanınca, başka odaya geçene, aramadayken, sohbetin, cüzdanın ya da bir formun üstünde.
-- İnternet yoksa ya da Google pencereyi açamazsa hak yanmaz, sonraki uygun çıkışta yeniden denenir.
-- Pencereyi gösterip göstermemeye Google karar verir (kendi sınırı var) ve kimin ne verdiğini uygulamaya söylemez. Bu
-  yüzden panelde sayısı yoktur; puanlar Play Console › Puanlar ve yorumlar'da görünür. Google'ın kuralı gereği öncesinde
-  soru sorulmaz, "puan ver" düğmesi bu pencereyi açmaz, karşılığında ödül verilmez.
-- Yalnız Google Play sürümünde; iPhone'da ve önizleme APK'sında yok. Sunucuda ve panelde değişiklik yok, telefonda
-  tutulan tek şey açılan ilk 3 gün ve sorulduğu an.
-- Kural `app/src/lib/play-review-core.ts`, testi `app/tests/play-review.test.ts`. Telefonda denenmedi: pencere yalnız Google
-  Play'den kurulan sürümde açılır.
+  Açıkken gelen arama pencerenin üstüne çıkar.
+- **Ödül yok:** Google Play değerlendirme karşılığında ödül vermeyi yasaklar ve kimin oy verdiğini söylemez. Bu yüzden
+  "oy verene kadar" değil "Değerlendir'e basana kadar" sorulur, panelde sayısı yoktur; puanlar Play Console › Puanlar ve
+  yorumlar'da görünür.
+- Yalnız Google Play sürümünde; iPhone'da, önizleme ve Huawei APK'sında yok. Sunucuda ve panelde değişiklik yok.
+- Kural `app/src/lib/play-review-core.ts`, pencere `app/src/components/play-review.tsx`, testi
+  `app/tests/play-review.test.ts`. Gerçek telefonda denenmedi.
 
 ## Fotoğraf düğmelerinde kamera (30 Aralık 2026, yeni AAB + IPA)
 

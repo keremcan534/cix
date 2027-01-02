@@ -10241,5 +10241,11 @@
  "{0} kişi seni takip etmiyor; onlarda iz {1} saniye kalır, sonra gider.": "{0} nəfər səni izləmir; onlarda iz {1} saniyə qalır, sonra gedir.",
  "{0} sana {1} attı; iz {2} saniye kalır": "{0} sənə {1} atdı; iz {2} saniyə qalır",
  "{0} seni takip etmiyor; iz {1} saniye kalır, sonra gider.": "{0} səni izləmir; iz {1} saniyə qalır, sonra gedir.",
- "{0}{1}: profilinde {2} saniye iz kalır": "{0}{1}: profilində {2} saniyə iz qalır"
+ "{0}{1}: profilinde {2} saniye iz kalır": "{0}{1}: profilində {2} saniyə iz qalır",
+ "Daha sonra": "Daha sonra",
+ "Değerlendir": "Qiymətləndir",
+ "Google Play açılamadı": "Google Play açıla bilmədi",
+ "Similar Club’ı Google Play’de değerlendir": "Similar Club-ı Google Play-də qiymətləndir",
+ "Yorumun, yeni insanların bizi bulmasına yardım eder.": "Rəyin yeni insanların bizi tapmasına kömək edir.",
+ "İnternetini kontrol edip daha sonra yeniden dene.": "İnternetini yoxlayıb daha sonra yenidən cəhd et."
 }

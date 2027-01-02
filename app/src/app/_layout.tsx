@@ -282,6 +282,8 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
       {loggedIn && <LiveSync />}
       {loggedIn && <RoomHost />}
       {loggedIn && <MatchLayer />}
+      {/* "Google Play'de değerlendir" after a good room visit, under the calls (components/play-review). */}
+      {loggedIn && ASKS_REVIEW && <PlayReview />}
       {loggedIn && <IncomingCall />}
       {loggedIn && <CallHost />}
       {loggedIn && liveMode() && <ReadyOfferHost />}
@@ -295,8 +297,6 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
       {loggedIn && liveMode() && <InviteLinkJoin />}
       {/* A song shared to the app on iPhone goes into Kütüphanem (components/shared-songs). */}
       {loggedIn && liveMode() && <SharedSongs />}
-      {/* Google Play's own rating window, once, after a good room visit (components/play-review). */}
-      {loggedIn && ASKS_REVIEW && <PlayReview />}
       {/* Over everything, signed in or not: a ban refusal can come from the sign-in screen itself. */}
       <SanctionLayer signedIn={loggedIn} />
       {/* The server's notice and required update, signed in or not. */}
