@@ -349,6 +349,13 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/agency/room/create',
   'GET /api/admin/agency/assistant-removals',
   'POST /api/admin/agency/assistant-removals/resolve',
+  // Asistanlar (agency-assistants-admin.mjs): every agency's assistants; staff name, end one and correct a share.
+  'GET /api/admin/agency/assistants',
+  'GET /api/admin/agency/assistants/detail',
+  'GET /api/admin/agency/assistants/check',
+  'POST /api/admin/agency/assistants/add',
+  'POST /api/admin/agency/assistants/remove',
+  'POST /api/admin/agency/assistants/share',
   'GET /api/admin/banners',
   'POST /api/admin/banners',
   'POST /api/admin/banners/toggle',
