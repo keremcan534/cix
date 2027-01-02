@@ -8,10 +8,11 @@ const before = (a, b) => {
 
 /**
  * Of LiveKit's people in a room (voiceParticipantsDetail), mic → [the one who keeps it, ...those written off]: only
- * mics two or more claim. `known`: mic → identity the server last knew there; `owner`: the room owner's id; `back`:
- * who dropped out during an outside call and is back (seat-settle.mjs): whoever sat down meanwhile stays.
+ * mics two or more claim. `known`: mic → identity the server last knew there; `back`: who dropped out during an outside
+ * call and is back (seat-settle.mjs): whoever sat down meanwhile stays. The same on every mic and for everyone: the room
+ * owner doesn't push anyone off the crowned mic 0 either (owner, 1 Jan 2027).
  */
-export function seatClashes(people, known = new Map(), owner = null, back = new Set()) {
+export function seatClashes(people, known = new Map(), back = new Set()) {
   const order = (a, b) => back.has(a.identity) - back.has(b.identity) || before(a, b);
   const bySeat = new Map();
   for (const p of people) {
@@ -23,32 +24,15 @@ export function seatClashes(people, known = new Map(), owner = null, back = new 
   const out = new Map();
   for (const [seat, list] of bySeat) {
     if (list.length < 2) continue;
-    const first = (seat === 0 && list.find((p) => p.identity === owner)) || list.find((p) => p.identity === known.get(seat)) || [...list].sort(order)[0];
+    const first = list.find((p) => p.identity === known.get(seat)) || [...list].sort(order)[0];
     out.set(seat, [first.identity, ...list.filter((p) => p !== first).sort(order).map((p) => p.identity)]);
   }
   return out;
 }
 
 /**
- * Where someone goes when the room owner's own phone wrote them off the crowned mic 0 (an app that sits the owner from
- * its own screen: the owner opening their room takes mic 1 without asking the server first). As the server's own take
- * (rooms.mjs ownerBump): a free mic, the Balkon only when none is. The server doesn't know the room's layout, so only a
- * mic it knows exists: the one the owner just left (`ownerWas`), else the lowest free one below the highest mic anyone
- * sits on now (mics are numbered from 0 without gaps). Never a locked mic or one in `taken` (given in this pass).
- * Owners, 15 Dec 2026: whoever sat on mic 1 (agency owners included) went to the Balkon each time the owner came in.
- */
-export function crownBumpSeat(people, locked = new Set(), ownerWas = null, taken = new Set()) {
-  const claimed = new Set(people.filter((p) => p.seat !== null).map((p) => p.seat));
-  const free = (s) => Number.isInteger(s) && s >= 1 && !claimed.has(s) && !locked.has(s) && !taken.has(s);
-  if (free(ownerWas)) return ownerWas;
-  const top = Math.max(-1, ...claimed);
-  for (let s = 1; s < top; s++) if (free(s)) return s;
-  return null;
-}
-
-/**
- * A free mic for someone back from an outside call whose own was taken meanwhile: the lowest one, mic 1 (seat 0) last
- * and never while the owner keeps it (`kept`); null: none, the Balkon. `mics`: how many the room's layout has; null
+ * A free mic for someone back from an outside call whose own was taken meanwhile, or for the room owner whose phone
+ * wrote them onto a mic someone sits on (seat-settle.mjs): the lowest one, mic 1 (seat 0) last and never while the owner keeps it (`kept`); null: none, the Balkon. `mics`: how many the room's layout has; null
  * for the classic grid, where only mics every phone has are given: `classic` (its count) up to the fewest a room's
  * level gives, or below the highest one someone else sits on.
  */
@@ -70,6 +54,8 @@ export const CLASSIC_MICS = 10;
 export function layoutMics(id) {
   if (id === 'couple-date') return 5;
   if (id === 'couple-wedding') return 10;
+  if (id === 'couple-engagement') return 14;
+  if (id === 'couple-ball') return 20;
   const m = /^(?:audio|video|cinema)-(\d{1,2})(?:-|$)/.exec(id ?? '');
   return m ? Number(m[1]) : null;
 }
@@ -77,9 +63,10 @@ export function layoutMics(id) {
 /**
  * Who moves when a room goes to `mics` mics, as [{ identity, from, to }] in the order to write them (`to` null: the
  * Balkon). Owners, 22 Dec 2026: the layout always changes, nobody is asked to come down first. The owner sitting beyond
- * it goes to mic 1 (seat 0), the one mic every layout has, and whoever sat there makes way; everyone else beyond it, in
- * the order they sit, goes to a free, unlocked mic (mic 1 last, and never while the owner keeps it: `kept`), or to the
- * Balkon when none is left. Whoever sits inside it stays, except that one on mic 1.
+ * it goes to mic 1 (seat 0) when it is empty, else to the lowest free mic: whoever sits on mic 1 stays (owner, 1 Jan
+ * 2027). Only with no mic free does that one make way, so the owner changing the layout doesn't lose their own mic.
+ * Everyone else beyond it, in the order they sit, goes to a free, unlocked mic (mic 1 last, and never while the owner
+ * keeps it: `kept`), or to the Balkon when none is left. Whoever sits inside it stays.
  */
 export function fitPlan(people, { mics, owner, locked = [], kept = false }) {
   const seated = people.filter((p) => p.seat !== null).sort((a, b) => a.seat - b.seat);
@@ -87,11 +74,13 @@ export function fitPlan(people, { mics, owner, locked = [], kept = false }) {
   const ownerOut = beyond.find((p) => p.identity === owner);
   const free = [];
   for (let s = 1; s < mics; s++) if (!locked.includes(s) && !seated.some((p) => p.seat === s)) free.push(s);
-  if (!ownerOut && !kept && !locked.includes(0) && !seated.some((p) => p.seat === 0)) free.push(0);
+  const crowned = seated.find((p) => p.seat === 0);
+  if (!ownerOut && !kept && !locked.includes(0) && !crowned) free.push(0);
+  const ownerTo = ownerOut && crowned && free.length ? free.shift() : 0;
   const give = (p) => ({ identity: p.identity, from: p.seat, to: free.shift() ?? null });
   return [
-    ...(ownerOut ? seated.filter((p) => p.seat === 0).map(give) : []),
-    ...(ownerOut ? [{ identity: owner, from: ownerOut.seat, to: 0 }] : []),
+    ...(ownerOut && crowned && ownerTo === 0 ? [give(crowned)] : []),
+    ...(ownerOut ? [{ identity: owner, from: ownerOut.seat, to: ownerTo }] : []),
     ...beyond.filter((p) => p !== ownerOut).map(give),
   ];
 }

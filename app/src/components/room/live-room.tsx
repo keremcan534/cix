@@ -59,7 +59,7 @@ import { RocketPill, RocketSheet } from '@/components/room/room-rocket';
 import { RoomFollowHeart } from '@/components/room/members';
 import { BossSeat, BossSeatSheet, RoomInfoSheet, RoomSettingsScreen, type BossPick, type GiftLogRow, type SettingsSection } from '@/components/room/owner';
 import { GiftSheet } from '@/components/room/gift-sheet';
-import { ComboWheel, GiftAir, LuckyAir, RoomFeed, StageFx, bigFxOn, type Combo, type ComboSpec, type StagePlay } from '@/components/room/room-air';
+import { ComboWheel, GiftAir, LuckyAir, RoomFeed, StageFx, appAway, bigFxOn, onAppChange, type Combo, type ComboSpec, type StagePlay } from '@/components/room/room-air';
 import { STRIP_HOLD_MS, rollMs, type LuckyStrip } from '@/components/room/lucky-banner';
 import { luckyGift, type LuckyRecord } from '@/lib/lucky';
 import type { RoomGame } from '@/lib/api-games-core';
@@ -90,7 +90,7 @@ import { bondParts, gridBeside, type Beside, type SeatCouple } from '@/lib/bond-
 import { BAR_BTN, ChatLine, MicBtn, REACTION_MS, RESULT_MS, RoomSoundBtn, RoundBtn, Seat, linePeople, seatFace, type ChatMsg, type RoomRole, type SeatReactionData } from '@/components/room/parts';
 import { isRankMicFx, micFxWave } from '@/components/room/voice-wave';
 import { type StaffMark } from '@/components/room/role-mark';
-import { CrossPkInvitePrompt, PkBoard, PkSetupSheet, SoloPkPill, TeamArena, nameOf, type ArenaSlot } from '@/components/room/pk';
+import { CrossPkInvitePrompt, PkBoard, PkSetupSheet, SoloPkPill, TeamArena, TeamBoard, nameOf, type ArenaSlot } from '@/components/room/pk';
 import { CrownScreen, PkResultScreen } from '@/components/room/pk-result';
 import { BalconyBar, MicInvitePrompt, ParticipantsSheet, type ParticipantActions } from '@/components/room/balcony';
 import { SessionBanner, SessionTestSheet, closeRoomScreen } from '@/components/room/session-ui';
@@ -102,12 +102,14 @@ import { topThreeKey } from '@/lib/room-contrib';
 import { InboxSheet, useInboxUnread } from '@/components/room/inbox-sheet';
 import { LayoutPickerSheet } from '@/components/room/layout-picker';
 import { RoomScreen } from '@/components/room/room-screen';
-import { hdCamera } from '@/data/room-layouts';
+import { cameraSize } from '@/data/room-layouts';
 import { FullCamera } from '@/components/room/full-camera';
 import { StageBackdrop } from '@/components/room/stage-backdrop';
 import { DanceBackdrop, DanceStage, type FloorNow } from '@/components/room/dance-floor';
 import { DanceSheet } from '@/components/room/dance-sheet';
 import { useRoomLook } from '@/components/room/decor';
+import { CamSeat, type CamLook } from '@/components/room/cam-seat';
+import { CameraStage } from '@/components/room/camera-stage';
 import { StageLayout } from '@/components/room/stage-layout';
 import { FitStage } from '@/components/room/fit-stage';
 import { bondGiftRefused, useRoomBonds } from '@/components/room/room-bonds';
@@ -147,7 +149,7 @@ import { useFollowerInvite, useServerMicInvites, useServerPoll } from '@/lib/liv
 import { everyWhileActive } from '@/lib/live/while-active';
 import { useShareTargets } from '@/lib/live/share-targets';
 import { followerInviteAt, inviteSeat as pickInviteSeat, roomShareText, serverInviteId } from '@/lib/room-social';
-import { bumpMic, crownBumpLine, crownBumpNotice, freeMic } from '@/lib/crown-seat';
+import { bumpMic, crownBumpLine, crownBumpNotice, entryMic, freeMic } from '@/lib/crown-seat';
 import { liveDm } from '@/lib/live/messages';
 import { FloatingMusicBar } from '@/components/room/music-float';
 import { useSongFeeder } from '@/components/room/my-music';
@@ -165,7 +167,8 @@ import { checkSwear } from '@/lib/swear-filter';
 import { ContactNote } from '@/components/contact-note';
 import { animById, getAnimations, isLive, isSentAnim, newAnimRequestId, playRoomAnim, sendAnimation, simulateRemoteSend, subscribeRoom } from '@/lib/animations';
 import { loadLooks, lookOf, putLook, useLooks, type Look } from '@/lib/live/looks';
-import { useRoomCams } from '@/lib/live/room-cams';
+import { onCameraOffOutside, useCamAway } from '@/lib/cam-away-phone';
+import { focusCam, useRoomCams } from '@/lib/live/room-cams';
 import { giftGather } from '@/lib/gift-batch';
 import type { GlobalGift } from '@/lib/global-gift-core';
 import { useGlobalGiftLines } from '@/lib/live/global-gift';
@@ -218,6 +221,8 @@ import { blockedFeature, featureOff, remoteConfig, useRemoteConfig } from '@/lib
 import { ALL_FEATURES, applyServerStage, applyServerVideo, changeLayout, classicRefusal, layoutById, layoutRefusal, modeById, seedStage, setClassicCapacity, setStageInfo, slotStates, stagePermission, useStages, type PlaybackState, type StageInfo } from '@/lib/room-modes';
 import { shareVideo, videoPlayback } from '@/lib/live/room-video';
 import { MIC_BLOCK_LABEL, endRoom, getSession, micBlock, micSending, reportRoomState, setLeaving, setMicWant, setPlaybackVolume, setRoomCamera, setRoomSound, useRoomSession, type MicBlock } from '@/lib/room-session';
+import { countRoomMinutes } from '@/lib/room-minutes';
+import { useUnderWindow } from '@/lib/motion-scope';
 import { clearRoomPeople, setRoomPeople } from '@/lib/room-people-now';
 import { shareLink } from '@/lib/links';
 import { balconyOnly, canInviteFollowers, defaultMicQueue, followerCount, followerInviteWho, knownFollowers, shareFriendIds, roomInviteText, seatAccess } from '@/lib/room-invites';
@@ -237,6 +242,7 @@ import { similarity } from '@/lib/similarity';
 import { useSteady } from '@/lib/use-steady';
 import { roomRow } from '@/lib/tables/room-row';
 import { ROW_GAP, STAGE_PAD_TOP, fitGrid, fitLayout, layoutPlan, type FitOpts, type Fitted } from '@/lib/seat-fit';
+import { bigShape, cameraShape, fitCameras, isCameraStage, teamShape } from '@/lib/camera-stage';
 import { gridPlace, stageTop } from '@/lib/stage-rows';
 import { BOSS_SEAT_DEFAULTS, bossLine, bossStep, patronOnSeat, type BossSitting } from '@/lib/patron-seat';
 import { RPS, isMovePick, moveArt, moveLine, moveOfPick, moveShuffle, needsMic, sideTarget, throwFlight, type Move, type Rect as MicRect, type Throw } from '@/lib/room-moves';
@@ -244,7 +250,9 @@ import { colors, fonts, gradient, semantic, tonedSheet } from '@/theme';
 import { MuteBanner, useStopped } from '@/components/sanction-screen';
 import { refreshSanctions, showSanction } from '@/lib/sanctions';
 import { demoMarkGift, useMarkLines } from '@/lib/live/marks-live';
+import { holdMarks } from '@/lib/mark-store';
 import { keptAfterLine, parseMarkNote } from '@/lib/profile-marks';
+import { SEAT_FX_MAX, type Box } from '@/lib/seat-fx';
 import { GlyphIcon } from '@/components/UiIcon';
 import { markRoomOpen } from '@/lib/open-chat';
 import { afterSheet, useSheetBeside, useSheetState } from '@/lib/sheet-gap';
@@ -636,10 +644,15 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Room camera. Only on a video seat of the layout: on when I take one, off when I leave it or a one-to-one
   // call takes the devices; I can still switch it off from my own seat's menu.
   const [camOn, setCamOn] = useState(false);
+  /** My camera looks at my face (else the phone's back one). */
+  const [camFront, setCamFront] = useState(true);
+  const flipCam = useSteady(() => setCamFront((f) => !f));
+  /** Whose camera this phone enlarged. */
+  const [bigCam, setBigCam] = useState<string | null>(null);
   const [inboxOpen, setInboxOpen] = useState(false);
   const inboxUnread = useInboxUnread();
   // Who is talking: each seat follows its own person, so talking never draws the whole room again (lib/live/talkers).
-  const [talkers] = useState(newTalkers);
+  const [talkers] = useState(() => newTalkers(appAway, onAppChange));
   // Entry banners on screen, one at a time (lib/entry-queue): mine when I come in, then the entrances I see while I'm
   // here, each with the entering person's own look (or a bonded pair's joint banner), never mine.
   const [entries, setEntries] = useState<EntryLine<EntryShow>>(() => emptyEntryLine());
@@ -766,7 +779,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       to: Object.fromEntries(toIds.map((u) => [u, count])),
       each: count,
       price: gift.price,
-      ms: media ? VIDEO_MS : (show?.durationMs ?? POP_MS),
+      ms: media ? VIDEO_MS + (media.open?.ms ?? 0) : (show?.durationMs ?? POP_MS),
       small: !media && !show,
       payload: media ? { kind: 'video', gift, media } : show ? { kind: 'show', gift, show } : { kind: 'pop', gift },
     });
@@ -812,7 +825,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       to: { [g.to.id ?? 'global']: g.count },
       each: g.count,
       price: 0,
-      ms: media ? VIDEO_MS : (show?.durationMs ?? POP_MS),
+      ms: media ? VIDEO_MS + (media.open?.ms ?? 0) : (show?.durationMs ?? POP_MS),
       payload: media ? { kind: 'video', gift, media, away } : show ? { kind: 'show', gift, show, away } : { kind: 'pop', gift, away },
     });
   };
@@ -1123,6 +1136,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const openTable = useCallback(() => (setEmojiOpen(false), setTableOpen(true)), []);
   /** Okey, Pişti, Batak: the table has a window of its own over the room. */
   const inWindow = tableOpen && !tableEnd;
+  const underWindow = useUnderWindow();
   const closeTable = useSteady(() => {
     setTableOpen(false);
     if (inWindow) setEmojiOpen(false);
@@ -1262,6 +1276,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     // Off the camera seat, or in a call, while the phone asked: a later seat must not start with the camera on.
     if (!camOn && (!camSeat.current || getMedia().call)) return;
     setCamOn(!camOn);
+    // It always opens on my face: the room around me is never shown by surprise.
+    setCamFront(true);
     addMsg({ system: true, text: camOn ? `${ME.name} kamerasını kapattı` : `📹 ${ME.name} kamerasını açtı` });
   };
   // A video seat (görüntülü yuva) only lets its holder turn their camera on (their own press; owners,
@@ -1277,15 +1293,16 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   useEffect(() => {
     camSeat.current = camAllowed;
   }, [camAllowed]);
-  // Server room: my camera goes out from a camera seat while the room is on screen and the app in front (a 1v1 call
-  // takes it); every live camera fills its seat's tile (lib/live/room-cams).
+  // Server room: my camera goes out from a camera seat while the room is on screen in the app (a 1v1 call takes it), and
+  // goes on when the app is left (lib/cam-away); every live camera fills its seat's tile (lib/live/room-cams).
   const roomCams = useRoomCams();
   const camOf = (uid: string | null) => (real && uid ? (roomCams.get(uid === 'me' ? 'me' : (toServer(uid) ?? '')) ?? null) : null);
-  const camHd = hdCamera(layout);
-  const camLive = real && full && camOn && camAllowed && !callActive && session?.appState !== 'background';
+  const camSize = cameraSize(layout);
+  const camWanted = real && full && camOn && camAllowed && !callActive;
+  const camLive = useCamAway(camWanted, session?.appState === 'background', session?.interruption === 'phone_call');
   useEffect(() => {
-    if (real) setRoomCamera(camLive, camHd);
-  }, [real, camLive, camHd]);
+    if (real) setRoomCamera(camLive, { size: camSize, front: camFront });
+  }, [real, camLive, camSize, camFront]);
   useEffect(() => () => void (real && setRoomCamera(false)), [real]);
   const seatedKey = [...seatedOthers, bossId && bossId !== 'me' ? bossId : ''].join(',');
   // Balkon: people in the room who are not on a mic (from the presence model, never a separate list).
@@ -1390,6 +1407,13 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     else feed.set((list) => mergeFeed(list, [m]));
   };
   usePhoneSoundEnd((text) => addMsg({ system: true, text }));
+  // "Kamerayı kapat" on the room's notification: off here too, as with the seat's own button.
+  const camOffOutside = useSteady(() => {
+    if (!camOn) return;
+    setCamOn(false);
+    addMsg({ system: true, text: `${ME.name} kamerasını kapattı` });
+  });
+  useEffect(() => onCameraOffOutside(camOffOutside), [camOffOutside]);
   // The floor's gift (onServerDance above) with this render's floor, names and chat.
   useEffect(() => {
     danceNow.current = dance;
@@ -1944,13 +1968,12 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
 
   // Minutes in room: daily task + room XP + fan points.
   useEffect(() => {
-    const t = setInterval(() => {
-      bump('roomMinutes');
-      setMinutes((m) => m + 1);
-      gainXp(10);
-      if (!isOwn) addFanPoints(hostId, 2, 'Odada 1 dk aktif kaldın');
-    }, 60_000);
-    return () => clearInterval(t);
+    return countRoomMinutes((n, today) => {
+      if (today) bump('roomMinutes', today);
+      setMinutes((m) => m + n);
+      gainXp(10 * n);
+      if (!isOwn) for (let i = 0; i < n; i++) addFanPoints(hostId, 2, 'Odada 1 dk aktif kaldın');
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1970,6 +1993,22 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       if (!v) return resolve(uid === 'me' ? { x: win.width / 2, y: win.height - 150 } : null);
       v.measureInWindow((x, y, w, h) => resolve(w ? { x: x + w / 2, y: y + h / 2 } : null));
     });
+  // Where a person's photo is on the screen, for a gift that plays over its receivers (components/fx/seat-video). Kept: the
+  // maps it reads are, so the stage isn't drawn again with the room.
+  const [faceBoxOf] = useState(
+    () => (uid: string) =>
+      new Promise<Box | null>((resolve) => {
+        const v = rowViews.get(uid) ?? seatViews.get(uid);
+        if (!v) return resolve(null);
+        v.measureInWindow((x, y, w, h) => resolve(w && h ? { x, y, w, h } : null));
+      }),
+  );
+  // The mark such a gift leaves lands as it hits, while the room is on the screen and shows its video.
+  const markWaits = useRef<(giftId: string) => boolean>(() => false);
+  useEffect(() => {
+    markWaits.current = (giftId) => showFx(giftById(giftId)?.price ?? 0) && !!giftVideoOf(giftId)?.seat;
+  });
+  useEffect(() => (visible ? holdMarks((e) => e.room === id && markWaits.current(e.news.gift)) : undefined), [id, visible]);
   const sendAnim = (animationId: string) => {
     if (real) return void sendLiveAnim(animationId);
     const a = getAnimations().catalog.find((x) => x.animation_id === animationId);
@@ -2185,6 +2224,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // copies leave one after another.
   const flyGift = (emoji: string, count: number, toIds: string[], from: Point, giftId?: string, hold = 0) => {
     if (!visibleRef.current || settings.effectsOff || !settings.giftFx || settings.reduceMotion) return;
+    // Its video plays over them itself (lib/seat-fx): no picture on its way there too.
+    if (giftId && toIds.length <= SEAT_FX_MAX && giftVideoOf(giftId)?.seat && showFx(giftById(giftId)?.price ?? 0)) return;
     // A send from the middle opens with its show there: the gift big, its copies swirling out, a golden glow.
     // A gift with a full-screen video or show of its own has that as its show instead.
     if (hold && !(giftId && (giftVideoOf(giftId) || giftShowOf(giftId)))) bursts.set((b) => [...b.slice(-3), { key: `b${++burstSeq.current}`, emoji, giftId, at: from, copies: toIds.length, count, ms: hold }]);
@@ -2560,7 +2601,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     ownerEntry.current = false;
     // From one mic to another (the Patron seat included) the mic stays as it was: off stays off, on stays on.
     const wasOnMic = amSeated;
-    // The owner's priority on the crowned mic (lib/crown-seat): whoever sits there makes way to a free mic (the one
+    // The owner's own tap on the crowned mic (lib/crown-seat): whoever sits there makes way to a free mic (the one
     // the owner leaves counts), else to the Balkon; the server moves them and every phone hears it ('ownerSeat').
     const there = getRoom(id)?.seats[index];
     const bumped = index === 0 && hostId === 'me' && !!there && there !== 'me' ? there : null;
@@ -2585,7 +2626,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (there && there !== 'me' && !bumped) return showAlert('Bu mikrofona geçilemedi', 'Bu mikrofon dolu.');
     if (seatAsking.current) return;
     seatAsking.current = true;
-    void roomSeat(id, { action: 'take', seat: index, ...(bump !== null && { bump }) })
+    void roomSeat(id, { action: 'take', seat: index, tap: true, ...(bump !== null && { bump }) })
       // The answer after I left the room: no mic is opened and nothing is said.
       .then(() => gone.current || sit(), (e) => {
         if (gone.current) return;
@@ -2595,10 +2636,10 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       .finally(() => (seatAsking.current = false));
   };
   /**
-   * Own server room, just connected: the owner takes the crowned mic 1 through the server (rooms.mjs ownSeat), as a
-   * tap would. Whoever sits there goes to a free mic (bumpMic, the server checks it); with no free mic they stay, and
-   * the owner can still take it from the seat ("Koltuğuma geç"). A moment's wait first, so lib/live/room has drawn the
-   * voice server's list.
+   * Own server room, just connected: the owner takes mic 1 through the server (rooms.mjs ownSeat) when it is empty, else
+   * the first free mic (lib/crown-seat entryMic). Nobody is moved for it, whoever sits on mic 1 stays there with their
+   * camera (owner, 1 Jan 2027); with no free mic the owner waits in the Balkon and can still take mic 1 by a tap
+   * ("Koltuğuma geç"). A moment's wait first, so lib/live/room has drawn the voice server's list.
    */
   const meJoinedAt = roomMeta.meJoinedAt;
   useEffect(() => {
@@ -2609,20 +2650,15 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       const r = getRoom(id);
       // Locked mic 1: the owner sitting there lifts the lock (server/api/rooms.mjs unlockCrown).
       if (!r || r.seats.includes('me')) return;
-      const there = r.seats[0];
-      const bump = there ? bumpMic(r.seats, r.locked, -1) : null;
-      if (there && bump === null) return;
+      const seat = entryMic(r.seats, r.locked);
+      if (seat === null) return;
       seatAsking.current = true;
-      void roomSeat(id, { action: 'take', seat: 0, ...(bump !== null && { bump }) })
+      void roomSeat(id, { action: 'take', seat })
         .then(
           () => {
             if (gone.current) return;
-            if (there && bump !== null && getRoom(id)?.seats[0] === there) {
-              leaveSeat(id, there);
-              takeSeat(id, there, bump);
-            }
-            if (getRoom(id)?.locked.includes(0)) setLocks(id, getRoom(id)!.locked.filter((s) => s !== 0));
-            if (takeSeat(id, 'me', 0).ok && !getSession().session?.recovered) setMicWant(true);
+            if (seat === 0 && getRoom(id)?.locked.includes(0)) setLocks(id, getRoom(id)!.locked.filter((s) => s !== 0));
+            if (takeSeat(id, 'me', seat).ok && !getSession().session?.recovered) setMicWant(true);
           },
           // Refused (taken meanwhile, locked): the owner stays off the mic, as anyone whose tap was refused.
           () => {},
@@ -2881,14 +2917,19 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       }),
     });
   };
-  // One Süper Yönetici per room (owners, 15 Dec 2026; the server refuses a second): while someone else holds the rank
+  // As many Süper Yönetici as the level has (the panel's Oda seviyeleri; the server refuses more): while others fill it
   // the button stays and says why instead of asking the server.
   const superTakenBy = (uid: string) => {
     const others = superIds.filter((x) => x !== uid);
-    return others.length >= liveSuperCap() ? (others[0] ?? null) : null;
+    return others.length >= liveSuperCap(level) ? (others[0] ?? null) : null;
   };
   const superFull = (holder: string) =>
-    showAlert('Süper Yönetici dolu', `Bu odada zaten bir Süper Yönetici var (${userById(holder).name}); önce onu Yönetici yap. Her odada en çok ${liveSuperCap()} Süper Yönetici olabilir.`);
+    showAlert(
+      'Süper Yönetici dolu',
+      liveSuperCap(level) === 1
+        ? `Bu odada zaten bir Süper Yönetici var (${userById(holder).name}); önce onu Yönetici yap.`
+        : `Lv.${level} odada en fazla ${liveSuperCap(level)} Süper Yönetici olabilir; önce birini Yönetici yap.`,
+    );
   // Server room: the admins and their rank, as the server lists them. The owner changes a rank or takes it away.
   const dropAdmin = (uid: string) => {
     const target = toServer(uid);
@@ -2926,7 +2967,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             title: label(uid),
             options: [
               {
-                label: isSuper ? 'Süper Yöneticilikten al' : holder ? 'Süper Yönetici yap (odada var)' : 'Süper Yönetici yap',
+                label: isSuper ? 'Süper Yöneticilikten al' : holder ? 'Süper Yönetici yap (dolu)' : 'Süper Yönetici yap',
                 icon: 'star-half-outline' as const,
                 onPress: () => {
                   if (holder) return superFull(holder);
@@ -3027,6 +3068,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
     if (uid === 'me') {
       const items: SeatMenuItem[] = [{ key: 'profile', label: 'Profilim', icon: 'person-circle-outline', onPress: () => router.push('/kullanici/me') }];
       if (camAllowed) items.push({ key: 'cam', label: camOn ? 'Kamerayı kapat' : 'Kamerayı aç', icon: camOn ? 'videocam-off-outline' : 'videocam-outline', onPress: toggleCam });
+      if (camAllowed && camOn) items.push({ key: 'flip', label: 'Kamerayı çevir', icon: 'camera-reverse-outline', onPress: flipCam });
       if (camAllowed && beautyOffered) items.push({ key: 'beauty', label: 'Güzellik ve filtre', icon: 'sparkles-outline', onPress: () => setBeautyOpen(true) });
       if (real && canManage && cilve.on) items.push({ key: 'cilve', label: 'Cilvemi sıfırla', icon: 'heart-dislike-outline', onPress: () => confirmCilveReset('me') });
       if (!isOwn || index !== 0) items.push({ key: 'leave', label: 'Koltuktan in', icon: 'arrow-down-circle-outline', onPress: () => !offlineBlocked() && removeFromSeat('me') });
@@ -3154,7 +3196,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             ? [
                 {
                   key: 'super',
-                  label: superIds.includes(uid) ? 'Süper Yöneticilikten al' : superTakenBy(uid) ? 'Süper Yönetici yap (odada var)' : 'Süper Yönetici yap',
+                  label: superIds.includes(uid) ? 'Süper Yöneticilikten al' : superTakenBy(uid) ? 'Süper Yönetici yap (dolu)' : 'Süper Yönetici yap',
                   icon: 'star-half-outline' as const,
                   onPress: () => {
                     const on = !superIds.includes(uid);
@@ -4067,7 +4109,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
                       label: 'Oda yetkilileri',
                       // The owner counts (owners, 15 Dec 2026): "2/3" in a Lv.1 room with one admin.
                       value: `${staff.admins.length + 1}/${liveStaffLimit(level)}`,
-                      hint: `Sen dahil; en çok ${liveSuperCap()} Süper Yönetici (oda adı, bülten ve etkinlikler)`,
+                      hint: `Sen dahil; en çok ${liveSuperCap(level)} Süper Yönetici (oda adı, bülten ve etkinlikler)`,
                       onPress: fromSettings(openAdmins),
                     },
                     ...(myRole === 'owner'
@@ -4335,6 +4377,20 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // move or resize a single mic; a cross-room PK's board is added to the stage like any board and the chat gives way.
   const fitOpts: FitOpts = { boss: bossOn };
   const plan = layout ? layoutPlan(layout.layoutSchema, win.width, theme === 'pk') : null;
+  // A layout with camera seats (lib/camera-stage): the cameras as big as they can be; a Takım PK keeps them, each team on
+  // its side. "Büyüt" gives one person's camera the whole stage on this phone, until it goes off or they leave the seat.
+  const camSeats = layout && isCameraStage(layout.layoutSchema) ? cameraShape(layout.layoutSchema) : null;
+  const bigSeat = bigCam && camSeats && !strip && camOf(bigCam) ? camSeats.cams.flat().find((i) => allSeats[i] === bigCam) : undefined;
+  if (bigCam && bigSeat === undefined) setBigCam(null);
+  const camShape = !camSeats ? null : bigSeat !== undefined ? bigShape(camSeats, bigSeat) : teamPk ? teamShape(camSeats, allSeats.map((uid) => (uid ? teamOf(teamPk, uid)?.id : null))) : camSeats;
+  const fullCam = layout?.layoutSchema.tile === 'full' && !teamPk;
+  const bigId = bigSeat === undefined ? null : toServer(bigCam!);
+  useEffect(() => {
+    focusCam(bigId);
+    return () => focusCam(null);
+  }, [bigId]);
+  const enlarge = useSteady((i: number) => setBigCam(allSeats[i]));
+  const shrink = useSteady(() => setBigCam(null));
   // --- Odalar arası kaydırma (owners, 21 Nov 2026): up on the stage, the next open room; down, the one before -----
   useServerRoomRow(id);
   const switchRoom = (dir: 1 | -1) => {
@@ -4360,7 +4416,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       ]);
     go();
   };
-  const stageFit = strip || teamPk ? null : (h: number, like?: Fitted) => (layout && plan ? fitLayout(layout.layoutSchema, plan, h, fitOpts, like) : fitGrid(allSeats.length, win.width, h, fitOpts, like));
+  const stageFit = strip || (teamPk && !camShape) ? null : (h: number, like?: Fitted, spare?: number) => (camShape ? fitCameras(camShape, win.width, h, fitOpts, like, spare) : layout && plan ? fitLayout(layout.layoutSchema, plan, h, fitOpts, like) : fitGrid(allSeats.length, win.width, h, fitOpts, like));
   // The strip's mics: a tenth of the row each, so ten fit and fewer stay together on the left.
   const stripW = Math.floor((Math.min(win.width, 640) - 16) / 10);
   const stripSlot: ArenaSlot = { width: stripW, size: Math.max(24, Math.min(34, stripW - 8)) };
@@ -4379,12 +4435,36 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   const pressCombo = useSteady(tapCombo);
   const endCombo = useSteady(() => combo.set(null));
   const entryDone = useSteady(nextEntry);
-  const renderSeat = (i: number, extra?: { host?: boolean; compact?: boolean; slot?: ArenaSlot; grid?: ArenaSlot; next?: Beside; prev?: Beside; mini?: boolean; layer?: number; /** On the row over an open table; 'window': inside a full-screen one. */ row?: boolean | 'window' }) => {
+  const seatLocked = (i: number) => lockedSeats.includes(i) || ((i > 0 || !crownKept) && !amSeated && seatAccess(micQueue, myRole) === 'request');
+  const renderSeat = (i: number, extra?: { host?: boolean; compact?: boolean; slot?: ArenaSlot; grid?: ArenaSlot; next?: Beside; prev?: Beside; mini?: boolean; layer?: number; /** A camera seat as its picture (lib/camera-stage). */ cam?: CamLook; /** On the row over an open table; 'window': inside a full-screen one. */ row?: boolean | 'window' }) => {
     const uid = allSeats[i];
     // Lv4 bond line: this seat draws the line to the next one behind both frames, the knot of the one from the seat
     // before over them (lib/bond-link).
     const link = bondParts(roomBonds, allSeats, i, extra?.next, extra?.prev, linkCouples);
     const host = extra?.slot ? false : (extra?.host ?? i === 0);
+    if (extra?.cam)
+      return (
+        <CamSeat
+          key={i}
+          {...extra.cam}
+          index={i}
+          userId={uid}
+          crown={i === 0 && uid === hostId}
+          front={camFront}
+          muted={uid === 'me' ? !sending : !!uid && peersMicOff.has(uid)}
+          modMuted={!!uid && mutedUsers.has(uid)}
+          talkers={talkers}
+          teamColor={teamColorOf(uid)}
+          pkPoints={pkPointsOf(uid)}
+          cilve={cilveOf(uid)}
+          cilveTop={!!uid && cilveFirst.has(uid)}
+          reactions={settings.seatReactions ? reactions : undefined}
+          still={settings.reduceMotion}
+          anchorRef={seatAnchor(uid, i)}
+          face={seatFace(uid)}
+          onPress={extra.cam.thumb && extra.cam.track ? enlarge : pressSeat}
+        />
+      );
     return (
       <Seat
         key={i}
@@ -4407,7 +4487,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
         // The owner on the host's mic has the crown by the name already.
         staff={uid && !(host && uid === hostId) ? staffOf(uid) : undefined}
         // A locked mic 1 shows its lock whatever the rule, so whoever may unlock it sees why it is empty.
-        locked={!uid && (lockedSeats.includes(i) || ((i > 0 || !crownKept) && !amSeated && seatAccess(micQueue, myRole) === 'request'))}
+        locked={!uid && seatLocked(i)}
         compact={extra?.compact}
         reactions={settings.seatReactions ? reactions : undefined}
         still={settings.reduceMotion}
@@ -4507,7 +4587,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
    * frames' crowns, whatever is over them (lib/stage-rows stageTop).
    */
   const stageSeats = (f: Fitted | null, boards: boolean) =>
-    teamPk ? (
+    teamPk && !camShape ? (
       <>
         {bossOn && (
           <View style={[styles.topRow, { marginTop: 6 }]}>
@@ -4528,22 +4608,38 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
             <BossSeat userId={bossId} talkers={talkers} onPress={onBossPress} dress={eventDress} reactions={bossReactions} still={settings.reduceMotion} anchor={bossAnchor} pkPoints={pkPointsOf(bossId)} />
           </View>
         )}
-        <StageLayout
-          layout={layout}
-          width={win.width}
-          face={f.face}
-          tile={f.tile}
-          seats={allSeats}
-          pkRoom={theme === 'pk'}
-          cameraOf={(uid) => (uid === 'me' ? camOn : !!camOf(uid))}
-          videoOf={camOf}
-          onSeat={pressSeat}
-          onCamera={() => void toggleCam()}
-          onBeauty={beautyOffered ? () => setBeautyOpen(true) : undefined}
-          top={stageTop({ boss: bossOn, boards, layout: true })}
-          bonded={(a, b) => !!bondParts(roomBonds, allSeats, a, { index: b, gap: 0 }, undefined, linkCouples).line}
-          renderSeat={(i, slot, next, prev) => renderSeat(i, { slot, next, prev })}
-        />
+        {camShape ? (
+          <CameraStage
+            shape={camShape}
+            width={win.width}
+            face={f.face}
+            tile={f.tile}
+            seats={allSeats}
+            kept={(i) => seatLocked(i) || slots[i]?.state === 'invited'}
+            full={fullCam}
+            big={bigSeat ?? null}
+            others={bigSeat === undefined ? [] : camSeats!.cams.flat().filter((i) => i !== bigSeat && allSeats[i])}
+            videoOf={camOf}
+            camOn={camOn}
+            onCamera={() => void toggleCam()}
+            onFlip={flipCam}
+            onBeauty={beautyOffered ? () => setBeautyOpen(true) : undefined}
+            onBig={enlarge}
+            onSmall={shrink}
+            renderSeat={renderSeat}
+          />
+        ) : (
+          <StageLayout
+            layout={layout}
+            width={win.width}
+            face={f.face}
+            seats={allSeats}
+            pkRoom={theme === 'pk'}
+            top={stageTop({ boss: bossOn, boards, layout: true })}
+            bonded={(a, b) => !!bondParts(roomBonds, allSeats, a, { index: b, gap: 0 }, undefined, linkCouples).line}
+            renderSeat={(i, slot, next, prev) => renderSeat(i, { slot, next, prev })}
+          />
+        )}
       </>
     ) : (
       <View style={styles.seatGrid}>
@@ -4587,20 +4683,22 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // Narrow phones: the buttons close up, so the chat's field keeps room for its words.
   const narrowBar = win.width < 380;
   // Dans Pisti over the chat, while its song plays and nothing else has that place: YouTube, a DJ live, the mic strip, a
-  // team PK or the field being typed in. A gift's or an entry's video, or the emoji panel over it, makes it wait.
+  // team PK or the field being typed in. A gift's or an entry's video, the emoji panel over it or a game's own window makes it
+  // wait.
   const floorNow: FloorNow | null =
     real && dance && liveMusic && nowMusic?.track.bpm && !offline && !metaVideo && !liveDjNames.length && !strip && !teamPk && !typing && !settings.effectsOff
       ? { dance, track: nowMusic.track, music: liveMusic, paused: nowMusic.paused }
       : null;
-  // Tam ekran: the camera seat's picture is the room's back.
-  const fullCam = layout?.layoutSchema.tile === 'full' && !teamPk ? camOf(allSeats[0]) : null;
-  const floorHold = !visible || emojiOpen || !!entryMedia || bigFx;
+  // Tam ekran, or someone enlarged: that camera's picture is the room's back.
+  const backUid = bigSeat !== undefined ? allSeats[bigSeat] : fullCam ? allSeats[0] : null;
+  const backCam = camOf(backUid);
+  const floorHold = !visible || underWindow || emojiOpen || !!entryMedia || bigFx;
   return (
     <RoomRoot sheetSpace={sheetRoom}>
       <StageBackdrop theme={theme} background={look.stage} freeId={look.freeId} />
       {floorNow && !danceSmall && <DanceBackdrop floor={floorNow} still={settings.reduceMotion} hold={floorHold} plain={settings.lowData} />}
       {real && <EventThemeLayer event={centreEvents?.running ?? null} />}
-      {fullCam && <FullCamera track={fullCam} mirror={allSeats[0] === 'me'} />}
+      {backCam && <FullCamera key={backUid} track={backCam} mirror={backUid === 'me' && camFront} />}
       {/* A gift's video marked to play here (Yönetim › Hediyeler › Oynatma katmanı): over the background, under the mics and chat. */}
       <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} layer="back" />
 
@@ -4691,7 +4789,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
               closes the panel (as does the back button). */}
           <FitStage
             fit={stageFit}
-            pkTop={pk?.kind === 'cross' ? <PkBoard pk={pk} viewerRoomId={id} canManage={canManage && !offline} /> : null}
+            pkTop={pk?.kind === 'cross' ? <PkBoard pk={pk} viewerRoomId={id} canManage={canManage && !offline} /> : teamPk && camShape ? <TeamBoard pk={teamPk} canManage={canManage && !offline} /> : null}
             box={steadyBox(roomH, headerH, controlsH)}
             floor={strip ? 0 : 120}
             onLine={setBalkonLine}
@@ -5353,7 +5451,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {full && real && canManage && incomingPk && !myInvite && !offline && <CrossPkInvitePrompt key={incomingPk.id} invite={incomingPk} busy={pkAnswering} top={promptTop} onAnswer={answerIncomingPk} />}
       {session && <SessionTestSheet visible={panel === 'session'} session={session} onClose={closePanel} onKickMe={kickMeTest} />}
       <SeatMenu anchor={seatMenu?.anchor ?? null} title={seatMenu?.title} items={seatMenu?.items ?? []} onClose={() => setSeatMenu(null)} />
-      {beautyOffered && <BeautyStudio visible={beautyOpen && !!camAllowed && full && !callActive} onClose={() => setBeautyOpen(false)} track={camOf('me')} busy={camLive} />}
+      {beautyOffered && <BeautyStudio visible={beautyOpen && !!camAllowed && full && !callActive} onClose={() => setBeautyOpen(false)} track={camOf('me')} busy={camLive} front={camFront} onFlip={flipCam} />}
       {person && (
         <PersonCard
           uid={person.uid}
@@ -5374,7 +5472,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {/* The rooms' game, Oda roketi and Çiftler Sıralaması: one tap from the room. */}
       {/* Not over the room's games (owners, 14 Dec 2026: the rocket and Çiftler Sıralaması hide while they are open). */}
       {shortcutsShown && !gamesOpen && !tableEnd && <RoomShortcuts game={roomGame} onGame={(g) => (setIconGame(g), setGamesOpen(true))} rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
-      <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} />
+      <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} boxOf={faceBoxOf} />
       <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} under={overGame} />
       {visible && <LuckyAir strips={luckyStrips} under={overGame} bottom={tableEnd ? overBar : undefined} />}
       {/* Platform-wide win announcements (every room shows every win): a short pill at the very top, under the room's

@@ -398,10 +398,11 @@ describe('Şikâyet ve moderasyon', () => {
     assert.equal(again.length, 1, 'yeni şikâyet kuyrukta');
     assert.notEqual(again[0].id, mine[0].id);
 
-    // A ban closes the person's own room at once.
+    // A timed ban rests the person's own room at once; it isn't closed for good (ban-room.test.mjs).
     const [, room] = await call('POST', '/api/rooms', { title: 'Kötünün Odası' }, bad.session);
     assert.equal((await call('POST', '/api/admin/ban', { user: bad.user.id, days: 3 }, mod.session))[0], 200);
-    assert.ok((await h.sql.query('SELECT closed_at FROM rooms WHERE id = $1', [room.room.id])).rows[0].closed_at, 'odası kapandı');
+    const own = (await h.sql.query('SELECT closed_at, paused_at FROM rooms WHERE id = $1', [room.room.id])).rows[0];
+    assert.ok(own.paused_at && !own.closed_at, 'odası dinlenir');
     assert.equal((await call('GET', '/api/room?id=not-a-uuid', null, mod.session))[0], 400);
   });
 

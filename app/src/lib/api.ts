@@ -350,8 +350,8 @@ export const apiRequest = <T>(method: 'GET' | 'POST', path: string, body?: objec
 /** The live line, with the global gifts (server/api/live-line.mjs lineGlobal; lib/live/global-gift), my
  *  family chat's changes (lineFamily; the chat screen reads it again) and every message to me, also those that send no
  *  push (lineMessage; an open chat reads on it, lib/live/messages), and Hemen Tanış's cards (lineMatch; lib/live/one-on-one), a man's too
- *  (meet: a streamer waits, server/api/match-rings.mjs). */
-const LIVE_LINE = '/api/live?global=1&family=1&dm=1&wins=1&match=1&meet=1';
+ *  (meet: a streamer waits, server/api/match-rings.mjs), and a room reaching a high level (roomlevel; lib/live/room-level-news). */
+const LIVE_LINE = '/api/live?global=1&family=1&dm=1&wins=1&match=1&meet=1&roomlevel=1';
 /**
  * Opens my live line (lib/live/live-line): a request that stays open while the server writes events into it.
  * Null when there is no server or no session yet. Not compressed, so each event comes through as it is written.
@@ -704,6 +704,8 @@ export const sendGift = (to: string, giftId: string, count: number, room?: strin
     ...(place && !room ? { place } : {}),
     ...(price !== undefined ? { price } : {}),
     ...(batch && room ? { batch } : {}),
+    // Profil izleri: this app knows the short mark (lib/profile-marks 'brief'); a server before it reads nothing here.
+    brief: 1,
   });
 /** Gelir's sources: the diamonds earned in the period, by where they came from (server wallet.mjs). */
 export type IncomeSource = { key: string; label: string; diamonds: number; count: number; live: boolean };
@@ -766,14 +768,15 @@ export const roomAnimation = (room: string, animationId: string, ref = newRef())
  * Koltuk rengi (server/api/room-seat-color.mjs): the room's empty-mic color, the colors it has now and when each of
  * them runs out (`until`, ISO times; none: for good; an older server sends none).
  */
-export type RoomSeatColors = { color: string; owned: string[]; until?: Record<string, string> };
+/** `freeLeft`: colors the room's level still gives it free now (absent: an older server). */
+export type RoomSeatColors = { color: string; owned: string[]; until?: Record<string, string>; freeLeft?: number };
 export const roomSeatColor = (room: string) => call<RoomSeatColors>('GET', `/api/rooms/seat-color?room=${encodeURIComponent(room)}`);
 /**
  * Sets it (owner only); a paid color the room doesn't have is bought with my coins, once, at the price and for the
  * days this phone showed (null: for good): another price or days now is a 409 price_changed, nothing taken.
  */
-export const setRoomSeatColor = (room: string, color: string, shown: { price: number; days: number | null }, ref = newRef()) =>
-  call<RoomSeatColors & { price: number; user?: ServerUser; replay?: boolean }>('POST', '/api/rooms/seat-color', { room, color, price: shown.price, days: shown.days ?? 0, ref });
+export const setRoomSeatColor = (room: string, color: string, shown: { price: number; days: number | null; free?: boolean }, ref = newRef()) =>
+  call<RoomSeatColors & { price: number; user?: ServerUser; replay?: boolean }>('POST', '/api/rooms/seat-color', { room, color, price: shown.price, days: shown.days ?? 0, ref, ...(shown.free && { free: true }) });
 
 /** Dinamik oda sıralaması: what this phone did in its room in about the last minute (lib/live/room-activity). */
 export const roomActivity = (room: string, a: { talkSec: number; chats: number; idleSec: number; background: boolean; onCall: boolean; notCall?: string }) => call<{ ok: boolean }>('POST', '/api/rooms/activity', { room, ...a });
@@ -1039,6 +1042,16 @@ export const forgetNearPlace = () => call<MyNearby>('DELETE', '/api/me/nearby/lo
 export const hideNearDistance = (hidden: boolean) => call<MyNearby>('PATCH', '/api/me/nearby', { hidden });
 /** Yükleme kaynağı (server/api/install-source.mjs): what Google Play passed with the install, once after a sign-up. */
 export const sendInstallSource = (referrer: string) => call<{ saved: boolean }>('POST', '/api/me/install-source', { referrer });
+/**
+ * İlk alıcılar (server/api/ad-buyers.mjs): Jeton Yükle showed its packs, or the store's payment window was asked for. Our
+ * server keeps it for a new account's first days only. Sent and forgotten: nothing waits for it, and a failed one is lost.
+ */
+export const noteShopStep = (step: 'view' | 'checkout') => void call('POST', '/api/me/shop-step', { step, ref: newRef() }).catch(() => {});
+/**
+ * Google ölçümü (server/api/first-topup.mjs): whether this account has just made its first real payment, answered yes to one
+ * `ref` only. `age`: seconds since the person allowed the measuring; `over`: nothing to tell, now or later.
+ */
+export const firstTopup = (ref: string, age: number) => call<{ first: boolean; over: boolean }>('POST', '/api/me/first-topup', { ref, age });
 /** Blocking also ends follows both ways on the server; the other person is not told. */
 export const block = (to: string, on: boolean) => call<{ blocked: boolean }>('POST', '/api/block', { to, block: on }).then((r) => r.blocked);
 export const followingList = () => call<{ users: UserCard[] }>('GET', '/api/following').then((r) => r.users);

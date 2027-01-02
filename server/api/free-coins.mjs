@@ -66,14 +66,14 @@ export const FREE_SOURCES = Object.freeze([
   ['lucky', 'Şanslı hediye ödülleri', 'play'],
   ['game', 'Oyun kazançları', 'play'],
 ]);
-const FREE_CHANNELS = ['hosgeldin', 'davet', 'odul', 'ugurlu', 'bonus', 'kampanya', 'canta', 'oyun', 'tanitim'];
+const FREE_CHANNELS = ['hosgeldin', 'davet', 'odul', 'gorev', 'ugurlu', 'bonus', 'kampanya', 'canta', 'oyun', 'tanitim'];
 
 /** A lot's source, over `l` (coin_lots) and `g` (its ledger row). */
 const SOURCE_SQL = `CASE
   WHEN l.channel = 'hosgeldin' OR g.reason LIKE 'Hoş geldin%' THEN 'welcome'
   WHEN l.channel = 'davet' OR g.reason LIKE 'Davet ödülü%' THEN 'invite'
-  WHEN l.channel = 'odul' AND g.reason LIKE 'Görev ödülü%' THEN 'task'
-  WHEN l.channel = 'odul' AND g.reason LIKE 'Aile sandığı%' THEN 'family'
+  WHEN l.channel IN ('odul', 'gorev') AND g.reason LIKE 'Görev ödülü%' THEN 'task'
+  WHEN l.channel IN ('odul', 'gorev') AND g.reason LIKE 'Aile sandığı%' THEN 'family'
   WHEN l.channel = 'ugurlu' AND g.reason LIKE 'Oda roketi%' THEN 'rocket'
   WHEN l.channel = 'ugurlu' AND l.ref LIKE 'wind:free:%' THEN 'wheel'
   WHEN l.channel = 'ugurlu' AND g.reason LIKE 'Şanslı%' THEN 'lucky'

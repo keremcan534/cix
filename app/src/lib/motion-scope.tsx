@@ -11,11 +11,11 @@ const InSight = createContext(true);
 const Level = createContext(0);
 
 /** The windows covering the app now, by the level their content is at. */
-const covers = new Set<{ level: number }>();
+const covers = new Set<{ level: number; window: boolean }>();
 const listeners = new Set<() => void>();
-const top = () => {
+const top = (windows = false) => {
   let max = 0;
-  for (const c of covers) max = Math.max(max, c.level);
+  for (const c of covers) if (c.window || !windows) max = Math.max(max, c.level);
   return max;
 };
 const listen = (l: () => void) => {
@@ -30,18 +30,21 @@ export function MotionScope({ on, children }: { on: boolean; children: ReactNode
   return <InSight.Provider value={outer && on}>{children}</InSight.Provider>;
 }
 
-/** Inside a window that hides the whole screen: while it is mounted, only what it holds moves. */
-export function MotionCover({ children }: { children: ReactNode }) {
+/**
+ * Inside a window that hides the whole screen: while it is mounted, only what it holds moves. `window`: nothing under it
+ * shows at all (a game table's own window; Ludo and Fiske lie over a part of the room instead): useUnderWindow.
+ */
+export function MotionCover({ window = false, children }: { window?: boolean; children: ReactNode }) {
   const level = useContext(Level) + 1;
   useEffect(() => {
-    const c = { level };
+    const c = { level, window };
     covers.add(c);
     tell();
     return () => {
       covers.delete(c);
       tell();
     };
-  }, [level]);
+  }, [level, window]);
   return (
     <InSight.Provider value={true}>
       <Level.Provider value={level}>{children}</Level.Provider>
@@ -56,6 +59,13 @@ export function useInSight() {
   const covered = useCallback(() => top() > level, [level]);
   const under = useSyncExternalStore(listen, covered, covered);
   return on && !under;
+}
+
+/** Whether a window that shows nothing of what is under it stands over this part of the app. */
+export function useUnderWindow() {
+  const level = useContext(Level);
+  const under = useCallback(() => top(true) > level, [level]);
+  return useSyncExternalStore(listen, under, under);
 }
 
 /** Whether ornaments move here: in sight, and the person's settings let them. */

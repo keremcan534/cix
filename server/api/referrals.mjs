@@ -170,7 +170,7 @@ export async function settleReferral(inviteeId) {
   });
   if (paid) {
     notify([paid.inviter], { title: 'Davet ödülü', body: `Davet ettiğin arkadaşın ilk odasına girdi: ${paid.coins.toLocaleString('tr-TR')} jeton hesabına eklendi.`, data: { type: 'invite' } });
-    const what = `${paid.coins.toLocaleString('tr-TR')} ödül jetonu`;
+    const what = `${paid.coins.toLocaleString('tr-TR')} jeton`;
     void bonusNotice({ target: paid.inviter, ref: ref('inviter', inviteeId), origin: 'Davet ödülü', what, detail: ['Davet ettiğin arkadaşın ilk odasına girdi.'], data: { coins: paid.coins }, push: false });
     void bonusNotice({ target: inviteeId, ref: ref('invitee', inviteeId), origin: 'Davet ödülü', what, detail: ['Davetle katıldığın için.'], data: { coins: paid.coins } });
   }

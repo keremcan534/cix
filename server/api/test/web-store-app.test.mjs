@@ -233,6 +233,62 @@ describe('Uygulamada kredi kartı seçeneği', () => {
     assert.equal(st, 200, j.error);
   });
 
+  test('sipariş nereden verildi: Android, iPhone sürümümüz ya da site; personel etiketi, süzgeci, raporu ve ayrı toplamları görür', async () => {
+    await setStore(h, admin, { risk: { holdScore: 900, blockScore: 1000 } });
+    const p = await pkg(h, '1000');
+    const nil = await buyer(h, 'Nil Kart');
+    const cookie = await login(h, nil);
+    const pay = (url) => settle(h, cookie, url.split('/').pop(), 'paid');
+    // Google's token sent with an iPhone order says nothing; a site order can't name itself an app's.
+    const [, android] = await buy(nil, appOrder(p, { channel: 'web' }));
+    const [, iphone] = await buy(nil, appOrder(p, { platform: 'ios', build: 'direct' }));
+    const site = await order(h, cookie, p, nil, { channel: 'android', platform: 'android' });
+    await pay(android.checkoutUrl);
+    await pay(iphone.checkoutUrl);
+    await pay(site.checkoutUrl);
+
+    const list = async (x = '') => {
+      const [st, j] = await h.call('GET', `/api/admin/store/orders?q=${nil.no}${x}`, null, admin.session);
+      assert.equal(st, 200, j.error);
+      return Object.fromEntries(j.orders.map((o) => [o.no, o.channel]));
+    };
+    const all = { [android.no]: 'android', [iphone.no]: 'iphone', [site.order.no]: 'web' };
+    assert.deepEqual(await list(), all);
+    assert.deepEqual(await list('&channel=app'), { [android.no]: 'android', [iphone.no]: 'iphone' });
+    assert.deepEqual(await list('&channel=web'), { [site.order.no]: 'web' });
+    assert.deepEqual(await list('&channel=iphone'), { [iphone.no]: 'iphone' });
+    assert.equal((await h.call('GET', '/api/admin/store/orders?channel=x', null, admin.session))[0], 400);
+    assert.equal((await h.call('GET', `/api/admin/store/order?no=${iphone.no}`, null, admin.session))[1].order.channel, 'iphone');
+    // The buyer's own view doesn't carry it.
+    assert.equal('channel' in site.order, false);
+
+    const day = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
+    const csv = async (x) => (await h.call('GET', `/api/admin/store/orders-csv?from=${day}&to=${day}&q=${nil.no}${x}`, null, admin.session))[1].csv.trim().split('\r\n');
+    const lines = await csv('');
+    assert.match(lines[0], /,nereden$/);
+    assert.deepEqual(lines.slice(1).map((l) => l.split(',').at(-1)), ['"Uygulama (Android)"', '"Uygulama (iPhone)"', '"Site"']);
+    assert.equal((await csv('&channel=app')).length, 3);
+
+    // The totals are real money's only: made real for the look, as in the Google report's test.
+    const totals = async () => (await h.call('GET', '/api/admin/store/summary', null, admin.session))[1].channels;
+    const none = { sales: 0, grossKurus: 0, refunds: 0, refundedKurus: 0, netKurus: 0 };
+    for (const t of ['today', 'week', 'month', 'all']) assert.deepEqual((await totals())[t], { android: none, iphone: none, web: none }, t);
+    const nos = Object.keys(all);
+    const real = (on) => q('UPDATE store_orders SET sandbox = $2 WHERE order_no = ANY($1)', [nos, !on]);
+    await real(true);
+    try {
+      await q("UPDATE store_orders SET credited_at = now() - interval '40 days' WHERE order_no = $1", [site.order.no]);
+      const c = await totals();
+      const one = { sales: 1, grossKurus: p.priceKurus, refunds: 0, refundedKurus: 0, netKurus: p.priceKurus };
+      assert.deepEqual(c.today, { android: one, iphone: one, web: none });
+      assert.deepEqual(c.month, c.today);
+      assert.deepEqual(c.all, { android: one, iphone: one, web: one });
+    } finally {
+      await q('UPDATE store_orders SET credited_at = now() WHERE order_no = $1', [site.order.no]);
+      await real(false);
+    }
+  });
+
   test('bağlantı yalnız Android’e ve Google Play’in jetonuyla; adreste kimlik ya da ad yok', async () => {
     assert.deepEqual((await linkFor(ada, { platform: 'ios', extToken: TOKEN }))[1].code, 'card_store_platform');
     assert.equal((await linkFor(ada, { platform: 'android' }))[0], 400);

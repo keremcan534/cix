@@ -75,9 +75,10 @@ Uygulama: `app/src/lib/live/auto-chat.ts`, `lib/auto-chat-core.ts`, `lib/msg-rew
 
 **Hiç eşleşmez:**
 
-- Daha önce birbirine yazmış ikili.
+- Son 3 günde birbirine yazmış ikili (Canlı ayar `auto_again_days`; 0: bir kez yazışana bir daha gitmez). Sohbet bu
+  kadar gün kesilmişse iki yönde de yeniden otomatik mesaj gidebilir (1 Ocak 2027, sahipler).
 - Engelleyen ya da engellenen.
-- Aynı yayıncıdan daha önce otomatik mesaj almış kişi.
+- Aralarındaki son otomatik mesaj cevapsız kalmış ikili: cevap vermeyene ikinci kez gitmez.
 - "Bana kimler mesaj gönderebilir?" izin vermeyen kişi.
 - Mesaj susturması olan yayıncı.
 
@@ -88,9 +89,10 @@ Otomatik mesaj karşı tarafta **"Otomatik mesaj"** etiketiyle görünür. Erke�
 ## Erkeğin ücretsiz sohbet başlangıcı
 
 - Sistem, erkek adına günde en çok 2 kez havuzdan bir "Merhaba" mesajı gönderir. Havuzu şartnamedeki 5 örnek; Canlı ayarlar'dan değişir, erkek değiştiremez.
-- **Önce anlatılır:** yeni APK, Mesajlar'da bir kartla ne olduğunu söyler ("Anladım, açık kalsın" / "İstemiyorum").
-  - Kart görülmeden hiç mesaj gitmez.
-  - Eski APK kartı gösteremediği için eski APK kullanan erkek adına hiç gitmez.
+- **Herkeste açık gelir, isteyen kapatır** (1 Ocak 2027, sahipler). Eskiden erkek Mesajlar'daki kartı yanıtlamadan hiç
+  gitmiyordu; erkeklerin çoğu yanıtlamadığı için çok azı adına gidiyordu.
+  - Mesajlar'daki kart ne olduğunu anlatır ("Anladım, açık kalsın" / "İstemiyorum"), yanıtlanana kadar durur.
+  - Sonradan: Ana Sayfa › gülen yüz › **Sohbet başlangıcı** anahtarı (yeni APK).
 - Kime gider: "otomatik sohbet al" açık, son 24 saatte girmiş bir kadın. Çevrimiçi olanlar ve yayıncılar öne alınır, gerisi şans.
 - Ücretsizdir, jeton düşmez.
 - **Elmas kazandırmaz.** Şartnamenin güvenli kuralı: kadının bu mesaja cevabı ödül getirmez; erkeğin sonraki gerçek mesajı normal kurala girer.

@@ -34,7 +34,7 @@ export const PERSON = `${ACCOUNT} AND NOT ${unfinishedSql('u')}`;
  * When account `u` was last seen in the app: its sessions (the website's and an appeal's aside), its phones and its
  * last room. The last two stay when a sign-out deletes the session. Each is one step down an index.
  */
-const SEEN = `greatest(u.created_at,
+export const SEEN = `greatest(u.created_at,
   (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id AND s.scope = 'full'),
   (SELECT max(d.last_seen_at) FROM device_accounts d WHERE d.user_id = u.id),
   (SELECT max(l.left_at) FROM presence_log l WHERE l.user_id = u.id))`;

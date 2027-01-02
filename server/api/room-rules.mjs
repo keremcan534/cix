@@ -22,32 +22,86 @@
 //   entryEffects   'all' | 'light' | 'off'  how much of an entrant's entry effect the room shows (Rütbe şartnamesi §9:
 //                                           the owner limits it): all, the banner only (no full-screen clip), none
 import { HttpError, int } from './core.mjs';
+import { levelsRev, roomDoc } from './levels.mjs';
 import { roomNumbersOf } from './live-registry.mjs';
 import { live } from './live-settings.mjs';
+import { FRAMES, LAYOUTS, NEW_LAYOUTS_SINCE, versionAtLeast } from './room-level-rules.mjs';
 
-/** The rooms' numbers now (Canlı ayarlar › Oda seviyeleri): mic and boss seat levels, words, people per level. */
-export const roomNumbers = () => roomNumbersOf(live());
+/** A level no room reaches: what the owners closed in the panel (Oda seviyeleri). */
+const CLOSED = 99;
+/**
+ * The rooms' numbers now (the panel's Oda seviyeleri): mic and boss seat levels (CLOSED: nobody's), words, people per
+ * level.
+ */
+export const roomNumbers = () => {
+  const n = roomNumbersOf(live());
+  const { off } = roomDoc();
+  return { ...n, ...(off.mic && { micMinLevel: CLOSED }), ...(off.boss && { bossMinLevel: CLOSED }) };
+};
+const NEW_LAYOUTS = new Set(LAYOUTS.filter((l) => l.isNew).map((l) => l.id));
+/** Older apps can't draw the new layouts: they wait, whatever their level, until Zorunlu sürüm is their first version. */
+export const newLayoutsOpen = (s = live()) => versionAtLeast(s?.minVersion, NEW_LAYOUTS_SINCE);
+/**
+ * The level layout `id` opens at now: null when closed or still waiting, undefined when this server doesn't know it.
+ * The level given in the panel is kept meanwhile, so the day the version is required it opens by itself (owners, 1 Jan
+ * 2027: "zorunlu sürüm yapınca açılsın").
+ */
+export const layoutLevel = (id, s = live()) => (NEW_LAYOUTS.has(id) && !newLayoutsOpen(s) ? null : roomDoc().opens[`layout:${id}`]);
+/** The refusal for what opens at `level`: `opens` ("… Lv.4 odada açılır"), or `closed` when no level opens it. */
+export const opensText = (level, opens, closed) => (level === null || level >= CLOSED ? closed : opens);
+
+/**
+ * GET /api/catalog `rooms`: what each room level gives. `micMinLevel`, `bossMinLevel`, `caps`, `staff` and `superCap` as
+ * older apps read them (1–15 always, or they drop the whole object); the rest from the app after 1.2.13, which keeps
+ * its compiled values for a field it doesn't get. A level null: closed.
+ */
+export function roomLevelCatalog(s = live()) {
+  const { micMinLevel, bossMinLevel, caps } = roomNumbersOf(s);
+  const d = roomDoc();
+  const part = (p) => Object.fromEntries(Object.entries(d.opens).filter(([k]) => k.startsWith(p)).map(([k, v]) => [k.slice(p.length), v]));
+  return {
+    micMinLevel,
+    bossMinLevel,
+    caps,
+    staff: d.levels.map((l) => l.staff),
+    // The lowest level's: an app up to 1.2.13 holds one number for every level. The newer one reads `supers`.
+    superCap: Math.min(...d.levels.map((l) => l.supers)),
+    supers: d.levels.map((l) => l.supers),
+    names: d.levels.map((l) => l.name),
+    djs: d.levels.map((l) => l.dj),
+    mics: d.levels.map((l) => l.mics),
+    agencyMics: d.agencyMics,
+    seatColors: d.levels.map((l) => l.seatColors),
+    layouts: Object.fromEntries(Object.keys(part('layout:')).map((id) => [id, layoutLevel(id, s)])),
+    themes: { sade: 1, ...part('theme:') },
+    rights: { ...part('right:'), boss: d.off.boss ? null : bossMinLevel, mic: d.off.mic ? null : micMinLevel, title: d.off.title ? null : (Number.isSafeInteger(s?.titleRoomLevel) ? s.titleRoomLevel : 10) },
+    frames: FRAMES.map((id) => ({ id, level: d.opens[`frame:${id}`] })),
+    rev: levelsRev(),
+  };
+}
 
 /** Members (and the people limit) a room of each level may have: app data/catalog ROOM_LIMITS[].members. */
 export const ROOM_MEMBER_CAPS = [50, 100, 200, 300, 500, 600, 800, 1_200, 1_350, 1_500, 1_750, 2_000, 2_500, 3_000, 5_000];
 export const memberCap = (level, caps = roomNumbers().caps) => caps[Math.min(Math.max(Number(level) || 1, 1), caps.length) - 1];
 /**
- * Everyone who runs a room of each level, the owner included (owners, 15 Dec 2026: "1 seviye 3 (1 ajans sahibi 1 süper
- * yönetici) / 2 seviye 4 / 3 seviye 5 …"): the owner, at most one Süper Yönetici (SUPER_CAP) and Yönetici for the
+ * Until the panel changes them (Oda seviyeleri): everyone who runs a room of each level, the owner included (owners, 15 Dec 2026: "1 seviye 3 (1 ajans sahibi 1 süper
+ * yönetici) / 2 seviye 4 / 3 seviye 5 …"): the owner, its Süper Yöneticiler (superCap) and Yönetici for the
  * rest. app data/catalog ROOM_LIMITS[].staff, which the app checks first; POST /api/rooms/admin checks it too, and the
  * catalog sends it (rooms.staff) so a newer app shows the server's numbers.
  */
 export const ROOM_STAFF_CAPS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20];
-/** Süper Yönetici a room may have, at every level (inside the total above). */
-export const SUPER_CAP = 1;
 const capAt = (caps, level) => caps[Math.min(Math.max(Number(level) || 1, 1), caps.length) - 1];
-export const staffCap = (level) => capAt(ROOM_STAFF_CAPS, level);
+export const staffCap = (level) => capAt(roomDoc().levels.map((l) => l.staff), level);
+/** Süper Yönetici a room of each level may have (inside the total above): one, until the panel changes it. */
+export const superCap = (level) => capAt(roomDoc().levels.map((l) => l.supers), level);
 /** room_admins rows (Yönetici and Süper Yönetici together, the owner is not one) a room of each level may have. */
 export const adminCap = (level) => staffCap(level) - 1;
 /** "Lv.1 odada en fazla 3 yetkili olabilir: sen, 1 Süper Yönetici ve 1 Yönetici" (the refusals and the docs say it). */
 export const staffCapText = (level) => {
   const n = staffCap(level);
-  return `Lv.${level} odada en fazla ${n} yetkili olabilir: sen, ${SUPER_CAP} Süper Yönetici ve ${n - 1 - SUPER_CAP} Yönetici`;
+  const supers = superCap(level);
+  const admins = n - 1 - supers;
+  return admins ? `Lv.${level} odada en fazla ${n} yetkili olabilir: sen, ${supers} Süper Yönetici ve ${admins} Yönetici` : `Lv.${level} odada en fazla ${n} yetkili olabilir: sen ve ${supers} Süper Yönetici`;
 };
 /** The people limits Oda ayarları offers (app components/room/owner "Katılımcı limiti"). */
 export const LIMIT_OPTIONS = [50, 100, 200, 300, 500, 1_200, 2_000, 5_000];
@@ -142,13 +196,13 @@ export function applyRules(now, patch, { rank, level, roomType = null }) {
     }
     if (ONE_OF[k]) {
       if (!ONE_OF[k].includes(v)) throw new HttpError(400, 'Geçersiz oda ayarı');
-      if (k === 'micPermission' && v === 'members' && level < n.micMinLevel) throw new HttpError(403, `Mikrofon izni Lv.${n.micMinLevel} odada açılır`);
+      if (k === 'micPermission' && v === 'members' && level < n.micMinLevel) throw new HttpError(403, opensText(n.micMinLevel, `Mikrofon izni Lv.${n.micMinLevel} odada açılır`, 'Mikrofon izni şu an kapalı'));
       // An Özel oda takes members only by application (joinModeOf): saying no application is needed would be untrue.
       if (k === 'joinMode' && v === 'open' && roomType === 'private') throw new HttpError(403, 'Özel odada üyelik başvuruyla olur; herkese açık üyelik için önce oda tipini değiştir');
       next[k] = v;
     } else if (BOOLS.includes(k)) {
       if (typeof v !== 'boolean') throw new HttpError(400, 'Geçersiz oda ayarı');
-      if (k === 'bossSeat' && v && level < n.bossMinLevel) throw new HttpError(403, `Patron koltuğu Lv.${n.bossMinLevel} odada açılır`);
+      if (k === 'bossSeat' && v && level < n.bossMinLevel) throw new HttpError(403, opensText(n.bossMinLevel, `Patron koltuğu Lv.${n.bossMinLevel} odada açılır`, 'Patron koltuğu şu an kapalı'));
       next[k] = v;
     } else if (k === 'limit') {
       if (v !== null && !LIMIT_OPTIONS.includes(v)) throw new HttpError(400, 'Geçersiz katılımcı limiti');

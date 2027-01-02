@@ -28,6 +28,8 @@ export type AutoMe = {
   replyMinutes: number;
   resetsAt: string | null;
 };
+/** Mesajlar's card about conversation starts in my name: until I answer it, and only while they go out. */
+export const openerCard = (o: AutoMe['opener']): boolean => !!o && o.on && o.sending && !o.seen;
 export const NO_AUTO: AutoMe = { tools: false, auto: null, quick: null, opener: null, receive: true, replyMinutes: 0, resetsAt: null };
 
 /** GET /api/auto-chat/me as the app reads it. */

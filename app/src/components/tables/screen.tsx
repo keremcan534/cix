@@ -78,7 +78,7 @@ export const TableScreen = memo(
       if (gone) onClose();
     }, [gone, onClose]);
     const body = (panel: boolean) => (
-      <MotionCover>
+      <MotionCover window={!panel}>
         <TableReactions.Provider value={p.reactions ?? null}>
           <Body roomId={p.roomId} me={p.me} staff={p.staff} hush={p.hush} from={panel ? (p.from ?? 0) : undefined} row={panel ? undefined : p.row} emoji={panel ? undefined : p.emoji} onEmoji={panel ? undefined : p.onEmoji} onClose={onClose} />
         </TableReactions.Provider>

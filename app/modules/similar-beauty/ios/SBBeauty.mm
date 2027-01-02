@@ -2,8 +2,12 @@
 #import "SBMetal.h"
 
 #import <LiveKitWebRTC/RTCCVPixelBuffer.h>
+#import <LiveKitWebRTC/RTCCameraVideoCapturer.h>
 #import <LiveKitWebRTC/RTCVideoCapturer.h>
 #import <LiveKitWebRTC/RTCVideoFrame.h>
+#import <AVFoundation/AVFoundation.h>
+#import <Accelerate/Accelerate.h>
+#import <CoreImage/CoreImage.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 #include <atomic>
@@ -14,6 +18,8 @@
 namespace {
 const double IDLE_S = 10;
 const int MAX_FAILURES = 30;
+/// Frames iOS refuses to draw behind the app before the effects rest until the return.
+const int MAX_REFUSED = 5;
 /// The long side of what "Karşılaştır" shows.
 const int ORIGINAL_SIDE = 960;
 
@@ -31,6 +37,30 @@ void *read_model(void *, const char *name, size_t *size) {
   memcpy(b, d.bytes, d.length);
   *size = d.length;
   return b;
+}
+
+bool nv12(CVPixelBufferRef p) {
+  OSType f = CVPixelBufferGetPixelFormatType(p);
+  return f == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || f == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+}
+
+/// The part at (x, y), w × h of `in` over the whole of `out`, without the graphics chip, which iOS may refuse behind the app.
+bool stretch(CVPixelBufferRef in, CVPixelBufferRef out, size_t x, size_t y, size_t w, size_t h) {
+  if (CVPixelBufferLockBaseAddress(in, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) return false;
+  bool ok = CVPixelBufferLockBaseAddress(out, 0) == kCVReturnSuccess;
+  if (ok) {
+    for (size_t i = 0; i < 2 && ok; i++) {  // brightness, then the colours at half the size
+      size_t row = CVPixelBufferGetBytesPerRowOfPlane(in, i), half = i ? 2 : 1;  // a colour cell is two bytes
+      uint8_t *from = static_cast<uint8_t *>(CVPixelBufferGetBaseAddressOfPlane(in, i)) + y / half * row + x / half * half;
+      vImage_Buffer a = {from, h / half, w / half, row};
+      vImage_Buffer b = {CVPixelBufferGetBaseAddressOfPlane(out, i), CVPixelBufferGetHeightOfPlane(out, i),
+                         CVPixelBufferGetWidthOfPlane(out, i), CVPixelBufferGetBytesPerRowOfPlane(out, i)};
+      ok = (i ? vImageScale_CbCr8(&a, &b, nullptr, kvImageNoFlags) : vImageScale_Planar8(&a, &b, nullptr, kvImageNoFlags)) == kvImageNoError;
+    }
+    CVPixelBufferUnlockBaseAddress(out, 0);
+  }
+  CVPixelBufferUnlockBaseAddress(in, kCVPixelBufferLock_ReadOnly);
+  return ok;
 }
 }  // namespace
 
@@ -53,6 +83,14 @@ void *read_model(void *, const char *name, size_t *size) {
   double _last;
   bool _watching;
   std::atomic<bool> _on, _broken, _away, _opening;
+  std::atomic<bool> _armed, _shown, _blocked;  // CameraAway; blocked: iOS refuses the drawing behind the app
+  std::atomic<int> _refused;
+  LKRTCVideoFrame *_sent;  // the camera's thread only: the last frame with its effects, while armed
+  std::atomic<float> _zoom;
+  CIContext *_lens;  // the camera's thread only, these three
+  CVPixelBufferPoolRef _pool;
+  size_t _poolWidth, _poolHeight;
+  OSType _poolFormat;
   dispatch_queue_t _work;
   BOOL _registered;
 }
@@ -66,8 +104,10 @@ void *read_model(void *, const char *name, size_t *size) {
 
 - (instancetype)init {
   if ((self = [super init])) {
+    _zoom = 1;
     _work = dispatch_queue_create("online.similarclub.beauty", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
-    // An app in the background may not draw: its frames pass as they are, and that is no failure.
+    // An app in the background may not draw: its frames pass as they are, and that is no failure. Behind the window of
+    // CameraAway it is tried (Apple names MTKView for such windows since iOS 18) and given up when iOS refuses.
     NSNotificationCenter *n = NSNotificationCenter.defaultCenter;
     [n addObserver:self selector:@selector(away) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [n addObserver:self selector:@selector(back) name:UIApplicationWillEnterForegroundNotification object:nil];
@@ -75,8 +115,23 @@ void *read_model(void *, const char *name, size_t *size) {
   return self;
 }
 
+- (void)setZoom:(float)times { _zoom = MAX(1.f, MIN(3.f, times)); }
+
 - (void)away { _away = true; }
-- (void)back { _away = false; }
+- (void)back {
+  _away = false;
+  _blocked = false;
+  _refused = 0;
+}
+
+- (void)setArmed:(BOOL)on { _armed = on; }
+- (void)setShown:(BOOL)on {
+  if (on) {
+    _blocked = false;
+    _refused = 0;
+  }
+  _shown = on;
+}
 
 - (BOOL)registerEffect {
   @synchronized(self) {
@@ -152,7 +207,87 @@ void *read_model(void *, const char *name, size_t *size) {
 }
 
 - (LKRTCVideoFrame *)capturer:(LKRTCVideoCapturer *)capturer didCaptureVideoFrame:(LKRTCVideoFrame *)frame {
-  if (!_on || _broken || _away || ![(id)frame.buffer isKindOfClass:LKRTCCVPixelBuffer.class]) return frame;
+  LKRTCVideoFrame *made = nil;
+  // The blink between leaving the app and the window: nothing can be drawn yet, and a bare face isn't shown instead.
+  if (!(_away && _armed && _on && !_shown)) made = [self beautified:frame from:capturer];
+  if (!made && _sent) return [[LKRTCVideoFrame alloc] initWithBuffer:_sent.buffer rotation:_sent.rotation timeStampNs:frame.timeStampNs];
+  made = [self zoomed:made ?: frame];
+  _sent = _armed ? made : nil;
+  void (^show)(CVPixelBufferRef, int, BOOL) = self.onPicture;
+  if (show && [(id)made.buffer isKindOfClass:LKRTCCVPixelBuffer.class]) {
+    BOOL front = NO;
+    if ([capturer isKindOfClass:LKRTCCameraVideoCapturer.class]) {
+      AVCaptureInput *input = ((LKRTCCameraVideoCapturer *)capturer).captureSession.inputs.firstObject;
+      front = [input isKindOfClass:AVCaptureDeviceInput.class] && ((AVCaptureDeviceInput *)input).device.position == AVCaptureDevicePositionFront;
+    }
+    show(((LKRTCCVPixelBuffer *)made.buffer).pixelBuffer, int(made.rotation), front);
+  }
+  return made;
+}
+
+/// The picture's middle, drawn into a buffer of the frame's own size: the encoder never starts anew, and the library's
+/// own fitting reads a whole picture (it counts a crop in the frame's size, not in the cropped part's).
+- (LKRTCVideoFrame *)zoomed:(LKRTCVideoFrame *)frame {
+  const float z = _zoom;
+  const bool away = _away;
+  if (z <= 1 || (away && !_armed) || ![(id)frame.buffer isKindOfClass:LKRTCCVPixelBuffer.class]) return frame;
+  @autoreleasepool {
+    LKRTCCVPixelBuffer *in = (LKRTCCVPixelBuffer *)frame.buffer;
+    const size_t w = size_t(in.width), h = size_t(in.height);
+    const OSType format = CVPixelBufferGetPixelFormatType(in.pixelBuffer);
+    if (away && !nv12(in.pixelBuffer)) return frame;
+    if (!_pool || _poolWidth != w || _poolHeight != h || _poolFormat != format) {
+      CVPixelBufferPoolRelease(_pool);
+      _pool = nullptr;
+      NSDictionary *like = @{
+        (id)kCVPixelBufferWidthKey : @(w),
+        (id)kCVPixelBufferHeightKey : @(h),
+        (id)kCVPixelBufferPixelFormatTypeKey : @(format),
+        (id)kCVPixelBufferIOSurfacePropertiesKey : @{},
+        (id)kCVPixelBufferMetalCompatibilityKey : @YES,
+      };
+      if (CVPixelBufferPoolCreate(nullptr, nullptr, (__bridge CFDictionaryRef)like, &_pool) != kCVReturnSuccess) return frame;
+      _poolWidth = w;
+      _poolHeight = h;
+      _poolFormat = format;
+    }
+    CVPixelBufferRef out = nullptr;
+    if (CVPixelBufferPoolCreatePixelBuffer(nullptr, _pool, &out) != kCVReturnSuccess) return frame;
+    if (away) {
+      // Whole colour cells only: even sides.
+      const size_t pw = size_t(in.cropWidth / z) & ~size_t(1), ph = size_t(in.cropHeight / z) & ~size_t(1);
+      const size_t px = (size_t(in.cropX) + (size_t(in.cropWidth) - pw) / 2) & ~size_t(1);
+      const size_t py = (size_t(in.cropY) + (size_t(in.cropHeight) - ph) / 2) & ~size_t(1);
+      if (!stretch(in.pixelBuffer, out, px, py, pw, ph)) {
+        CVPixelBufferRelease(out);
+        return frame;
+      }
+      return [self frame:frame with:out from:in.pixelBuffer];
+    }
+    // No colour matching: the numbers go through as they are.
+    if (!_lens) _lens = [CIContext contextWithOptions:@{kCIContextWorkingColorSpace : NSNull.null, kCIContextCacheIntermediates : @NO}];
+    CIImage *all = [CIImage imageWithCVPixelBuffer:in.pixelBuffer options:@{kCIImageColorSpace : NSNull.null}];
+    const CGFloat cw = in.cropWidth / z, ch = in.cropHeight / z;
+    // Core Image counts from the bottom.
+    const CGFloat x = in.cropX + (in.cropWidth - cw) / 2;
+    const CGFloat y = CVPixelBufferGetHeight(in.pixelBuffer) - in.cropY - (in.cropHeight + ch) / 2;
+    CIImage *near = [all imageByApplyingTransform:CGAffineTransformConcat(CGAffineTransformMakeTranslation(-x, -y), CGAffineTransformMakeScale(w / cw, h / ch))];
+    [_lens render:near toCVPixelBuffer:out bounds:CGRectMake(0, 0, w, h) colorSpace:nil];
+    return [self frame:frame with:out from:in.pixelBuffer];
+  }
+}
+
+/// `frame` with the picture `out` (released here), which was made of `from`.
+- (LKRTCVideoFrame *)frame:(LKRTCVideoFrame *)frame with:(CVPixelBufferRef)out from:(CVPixelBufferRef)from {
+  CVBufferPropagateAttachments(from, out);
+  LKRTCCVPixelBuffer *buffer = [[LKRTCCVPixelBuffer alloc] initWithPixelBuffer:out];
+  CVPixelBufferRelease(out);
+  return [[LKRTCVideoFrame alloc] initWithBuffer:buffer rotation:frame.rotation timeStampNs:frame.timeStampNs];
+}
+
+/// Nil: refused behind the app just now, the last good frame is sent again.
+- (nullable LKRTCVideoFrame *)beautified:(LKRTCVideoFrame *)frame from:(LKRTCVideoCapturer *)capturer {
+  if (!_on || _broken || (_away && (!_shown || _blocked)) || ![(id)frame.buffer isKindOfClass:LKRTCCVPixelBuffer.class]) return frame;
   LKRTCCVPixelBuffer *in = (LKRTCCVPixelBuffer *)frame.buffer;
   if (![SBMetal takes:in.pixelBuffer]) return frame;
   std::lock_guard<std::mutex> l(_lock);
@@ -178,9 +313,15 @@ void *read_model(void *, const char *name, size_t *size) {
         _broken = true;
         NSLog(@"SimilarBeauty: the beauty engine is off for this run");
       }
+      if (failed && _away && _armed) {
+        if (++_refused < MAX_REFUSED) return nil;
+        _blocked = true;
+        NSLog(@"SimilarBeauty: iOS doesn't draw behind the app, the effects rest until the return");
+      }
       return frame;
     }
     _failures = 0;
+    _refused = 0;
     sb_done(_engine, float((_last - t0) * 1000), [self heat]);
     _width = int(CVPixelBufferGetWidth(out));
     _height = int(CVPixelBufferGetHeight(out));
@@ -225,6 +366,14 @@ void *read_model(void *, const char *name, size_t *size) {
   CGDataProviderRef from = CGDataProviderCreateWithCFData((__bridge CFDataRef)px);
   CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
   CGImageRef image = CGImageCreate(w, h, 8, 32, size_t(w) * 4, space, CGBitmapInfo(kCGImageAlphaNoneSkipLast), from, nullptr, false, kCGRenderingIntentDefault);
+  const float z = _zoom;
+  if (image && z > 1) {
+    CGImageRef near = CGImageCreateWithImageInRect(image, CGRectMake(w * (1 - 1 / z) / 2, h * (1 - 1 / z) / 2, w / z, h / z));
+    if (near) {
+      CGImageRelease(image);
+      image = near;
+    }
+  }
   NSData *jpeg = image ? UIImageJPEGRepresentation([UIImage imageWithCGImage:image], 0.82) : nil;
   CGImageRelease(image);
   CGColorSpaceRelease(space);

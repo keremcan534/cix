@@ -57,11 +57,11 @@ Canlı ayarlar › Destek: `support_ai_on` (kapalı gelir), `support_ai_total_us
 | Aile görevleri | Aile odasında kalma: hedef | 15 dakika |
 | Aile görevleri | Hediye görevleri: kaç jetonda bir puan (odada, Çift, sohbette) | 500, 350, 400 |
 | Aile sandıkları | Her sandığın haftalık hedefi (Ahşap, Yeşil, Mavi, Kırmızı) | 10.000, 25.000, 50.000, 80.000 |
-| Aile sandıkları | Her sandığın ödül jetonu | 20, 50, 50, 100 |
+| Aile sandıkları | Her sandığın jetonu | 20, 50, 50, 100 |
 | Aile sandıkları | Sandık için en az katkı | 1 |
 | Aile | Her temanın aile seviyesi (Gece Moru, Kızıl Ay, Zümrüt Orman, Gece Mavisi, Altın Saray, Galaksi) | 1, 1, 4, 7, 10, 13 |
 
-- **Sandık ödülü** ödül jetonudur (yalnız Çarşı'da harcanır, çekilmez); sandık başına en çok 1.000. İki katından fazla
+- **Sandık ödülü** normal jetondur (2 Ocak 2027'den beri hediyede de mağazada da harcanır); sandık başına en çok 1.000. İki katından fazla
   artış ya da yarıya düşüş ikinci onay ister.
 - **Görev değişikliği** o günün ilerlemesine de uygulanır: sunucu puanları her açılışta yeniden sayar.
 - **Eski APK'lar:** sandık hedefi ve jetonu, görev hedefi ve ilerlemesi sunucudan gelir, doğru görünür. Görev puanı
@@ -71,6 +71,9 @@ Canlı ayarlar › Destek: `support_ai_on` (kapalı gelir), `support_ai_total_us
   aile seviyesine göre haftalık bonus oranı (yalnız tahmin olarak gösteriliyor, ödemesi sizin kararınız).
 
 ## 3. adım (19 Kasım): Oda seviyeleri ve profil rozetleri
+
+> 1 Ocak 2027: bu bölümdeki seviye ayarlarının hepsi panelde tek ekrana taşındı: Odalar ve oyunlar › Oda seviyeleri
+> (docs/SEVIYE_AYARLARI.md).
 
 | Grup | Ayar | Varsayılan |
 | --- | --- | --- |

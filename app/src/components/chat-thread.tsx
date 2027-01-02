@@ -66,7 +66,7 @@ import { BubbleSkin, DRESSED, DressedBubble, rankDressOf } from '@/components/fx
 import type { BubbleDress } from '@/data/bubbles';
 import { sharedRoomInvite } from '@/lib/room-social';
 import type { Pair } from '@/lib/live/one-on-one';
-import { isLiveUser, liveDm, reportDm, syncThread, useLiveThread, type SendResult } from '@/lib/live/messages';
+import { isLiveUser, liveDm, olderDms, reportDm, syncThread, useLiveThread, type SendResult } from '@/lib/live/messages';
 import { sendQuick, serverNowMs, useAutoMe, useRewardLine, useThreadExtras } from '@/lib/live/auto-chat';
 import { feeLine, sourceLabel, type MsgExtra, type MsgReward } from '@/lib/msg-reward';
 import { quoteOf } from '@/lib/dm-thread';
@@ -160,6 +160,23 @@ export function ChatThread({
   const [emojiOpen, setEmojiOpen] = useState(false);
   const convo = conversations.find((c) => c.userId === user.id);
   const messages = convo?.messages ?? NO_MESSAGES;
+  // The phone holds only the newest messages; the older ones come from the server as the chat is scrolled up (owners, 2 Jan
+  // 2027: people thought their history was deleted). `cursor`: where the next page starts, under what was deleted here.
+  const [older, setOlder] = useState<'some' | 'loading' | 'failed' | 'end'>('some');
+  const cursor = useRef<number | undefined>(undefined);
+  const loadOlder = async () => {
+    if (!real || older === 'loading' || older === 'end') return;
+    setOlder('loading');
+    const oldest = messages.find((m) => m.sid !== undefined)?.sid;
+    const from = oldest === undefined || cursor.current === undefined ? (oldest ?? cursor.current) : Math.min(oldest, cursor.current);
+    try {
+      const r = await olderDms(user.id, { importDms }, from);
+      cursor.current = r.before;
+      setOlder(r.end ? 'end' : 'some');
+    } catch {
+      setOlder('failed');
+    }
+  };
   const [draft, setDraft] = useState('');
   const [typing, setTyping] = useState(false);
   const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -627,6 +644,10 @@ export function ChatThread({
           // A touch on the messages closes the emoji panel (as does the back button).
           onTouchStart={emojiOpen ? () => setEmojiOpen(false) : undefined}
           contentContainerStyle={{ padding: compact ? 12 : 16, gap: 8 }}
+          // Inverted: the list's end is the chat's top. After a failed read only the line below asks again. The room's sheet
+          // reads only until it has more than it shows.
+          onEndReached={real && (!last || messages.length <= last) && older === 'some' ? () => void loadOlder() : undefined}
+          onEndReachedThreshold={0.5}
           ListFooterComponent={
             last && messages.length > last ? (
               <Pressable onPress={onMore} disabled={!onMore} style={styles.more} accessibilityRole="button" accessibilityLabel="Önceki mesajlar: sohbetin tamamını aç">
@@ -641,6 +662,12 @@ export function ChatThread({
                 {!missing && peerRank?.badge && <RankBadge tier={peerRank.tier} size={20} />}
               </View>
               {!missing && !!user.bio && <Text style={styles.status}>{user.bio}</Text>}
+              {older === 'loading' && messages.length >= 15 && <ActivityIndicator color={colors.textDim} />}
+              {older === 'failed' && (
+                <Pressable onPress={() => void loadOlder()} style={styles.more} accessibilityRole="button">
+                  <Text style={styles.moreText}>Eski mesajlar yüklenemedi. Tekrar denemek için dokun.</Text>
+                </Pressable>
+              )}
             </View>
             )
           }
@@ -814,7 +841,8 @@ export function ChatThread({
         title="Fotoğraf gönder"
         options={[
           ...(freeOpen ? [{ label: 'Ücretsiz gönder', icon: 'image-outline' as const, onPress: () => void sendPhoto(false) }] : []),
-          { label: `Ücretli gönder · ${paidPrice} jeton`, icon: 'lock-closed-outline' as const, onPress: () => void sendPhoto(true) },
+          // What she earns, not what he pays (owners, 2 Jan 2027: "Ücretli gönder" wasn't understood). 1 coin = 1 diamond.
+          { label: `Özel fotoğraf gönder · ${paidPrice} elmas kazan`, icon: 'lock-closed-outline' as const, onPress: () => void sendPhoto(true) },
         ]}
         onClose={() => setPhotoChoice(false)}
       />

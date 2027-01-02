@@ -8,7 +8,8 @@
 import { useSyncExternalStore } from 'react';
 
 import { userById } from '@/data/mock';
-import { ROOM_LAYOUTS, ROOM_MODES, type ModeId, type RoomFeature, type RoomLayout } from '@/data/room-layouts';
+import { onRoomLevelValues, roomLevelValues } from '@/data/room-level-values';
+import { ROOM_MODES, layoutsAt, type ModeId, type RoomFeature, type RoomLayout } from '@/data/room-layouts';
 import { getRoom, isOnline, leaveSeat, resize, roleOf, setLocks, takeSeat, type Result, type RoomLive } from '@/lib/room-presence';
 import { YT_ERRORS, parseYouTubeUrl } from '@/lib/youtube';
 import { freeMic } from '@/lib/crown-seat';
@@ -53,7 +54,7 @@ export const ALL_FEATURES: RoomFeature[] = ['youtube', 'camera'];
 export const SYNC_TOLERANCE_S = 2;
 export const SEEK_STEP_S = 10;
 
-let state: State = { stages: {}, info: {}, layouts: ROOM_LAYOUTS, audit: [] };
+let state: State = { stages: {}, info: {}, layouts: layoutsAt(roomLevelValues().layouts), audit: [] };
 const listeners = new Set<() => void>();
 const emit = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -92,10 +93,11 @@ export const isTeamLayout = (l: RoomLayout) => l.layoutSchema.slots.some((s) => 
  */
 export const layoutsOf = (modeId: ModeId, opts?: { pkRoom: boolean; keep?: string | null }) =>
   state.layouts
-    .filter((l) => l.modeId === modeId && l.isEnabled && (!opts || opts.pkRoom || !isTeamLayout(l) || l.id === opts.keep))
+    .filter((l) => l.modeId === modeId && (l.isEnabled || l.id === opts?.keep) && (!opts || opts.pkRoom || !isTeamLayout(l) || l.id === opts.keep))
     .sort((a, b) => a.sortOrder - b.sortOrder);
-/** Admin/test support: replace the catalog (a panel would edit this list; no code change needed). */
+/** Replaces the catalog: the levels the panel's Oda seviyeleri gave each layout (below), and the tests. */
 export const setLayoutCatalog = (layouts: RoomLayout[]) => emit({ layouts });
+onRoomLevelValues((v) => setLayoutCatalog(layoutsAt(v.layouts)));
 
 export type Access = { ok: true } | { ok: false; code: 'disabled' | 'level' | 'feature' | 'soon'; reason: string };
 const FEATURE_NAME: Record<RoomFeature, string> = { youtube: 'YouTube oynatıcı', camera: 'Görüntülü yuvalar' };
@@ -150,19 +152,20 @@ export const canManageStage = (roomId: string, actorId: string) => stagePermissi
 /**
  * Where the people beyond a smaller capacity go (`seat` null: the Balkon), in the order to move them; the same rule as
  * the server's (server/api/seat-settle-rules.mjs fitPlan, owners, 22 Dec 2026). The layout always changes: the owner
- * beyond it goes to mic 1, which every layout has, and whoever sits there makes way; everyone else goes to a free,
- * unlocked mic in order (mic 1 last and only when `crown`: lib/crown-seat, the owner doesn't keep it), or to the Balkon.
- * Empty: nobody sits beyond it.
+ * beyond it goes to mic 1 when it is empty, else to the lowest free mic (whoever sits on mic 1 stays; that one makes way
+ * only when no mic is free); everyone else goes to a free, unlocked mic in order (mic 1 last and only when `crown`:
+ * lib/crown-seat, the owner doesn't keep it), or to the Balkon. Empty: nobody sits beyond it.
  */
 export function planInside(seats: (string | null)[], locked: number[], capacity: number, hostId: string, crown = false): { uid: string; seat: number | null }[] {
   const beyond = seats.slice(capacity).filter((uid): uid is string => !!uid);
   const ownerOut = beyond.includes(hostId);
   const free = Array.from({ length: capacity }, (_, i) => i).filter((i) => i > 0 && !seats[i] && !locked.includes(i));
   if (!ownerOut && crown && !seats[0] && !locked.includes(0)) free.push(0);
+  const ownerTo = ownerOut && seats[0] ? (free.shift() ?? 0) : 0;
   const give = (uid: string) => ({ uid, seat: free.shift() ?? null });
   return [
-    ...(ownerOut && seats[0] ? [give(seats[0])] : []),
-    ...(ownerOut ? [{ uid: hostId, seat: 0 }] : []),
+    ...(ownerOut && seats[0] && ownerTo === 0 ? [give(seats[0])] : []),
+    ...(ownerOut ? [{ uid: hostId, seat: ownerTo }] : []),
     ...beyond.filter((uid) => uid !== hostId).map(give),
   ];
 }
@@ -418,5 +421,5 @@ export function applyServerVideo(roomId: string, playback: PlaybackState | null,
 /** Test support: forget all stages and restore the catalog. */
 export function resetStages() {
   serverVideo.clear();
-  state = { stages: {}, info: {}, layouts: ROOM_LAYOUTS, audit: [] };
+  state = { stages: {}, info: {}, layouts: layoutsAt(roomLevelValues().layouts), audit: [] };
 }

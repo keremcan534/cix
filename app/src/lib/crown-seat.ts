@@ -1,7 +1,8 @@
 // Taçlı 1. koltuk (mic index 0), from 14 Dec 2026 (owners: events run while the owner is away or waits on the Balkon;
 // the mic is too valuable to stay empty). It is anyone's like the other mics unless the owner keeps it to themself
 // (Oda ayarları › "1. koltuk yalnız bana", rules.ownerSeatOnly; server/api/room-rules.mjs micFor). The owner coming
-// back to it moves whoever sits there to a free mic (server/api/rooms.mjs ownSeat `bump`).
+// into the room moves nobody (owner, 1 Jan 2027: it took people off their mic and camera): entryMic. Only their own tap
+// on it ("Koltuğuma geç") moves whoever sits there to a free mic (server/api/rooms.mjs ownSeat `bump`).
 
 /** Whether mic 0 is open to someone: always to the owner, to anyone else unless the owner keeps it. */
 export const crownOpen = (ownerSeatOnly: boolean | undefined, isOwner: boolean) => isOwner || !ownerSeatOnly;
@@ -15,6 +16,13 @@ export function freeMic(seats: readonly (string | null | undefined)[], locked: r
   const free = (i: number) => (i === except || !seats[i]) && !locked.includes(i);
   for (let i = 1; i < seats.length; i++) if (free(i)) return i;
   return crown && seats.length > 0 && free(0) ? 0 : -1;
+}
+
+/** Where the owner sits on coming into their room: mic 1 when it is empty, else the first free mic; null: the Balkon. */
+export function entryMic(seats: readonly (string | null | undefined)[], locked: readonly number[]): number | null {
+  if (!seats[0]) return 0;
+  const i = freeMic(seats, locked, false);
+  return i > 0 ? i : null;
 }
 
 /**

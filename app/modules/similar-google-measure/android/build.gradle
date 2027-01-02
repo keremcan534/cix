@@ -1,0 +1,25 @@
+// Google ölçümü: Google Analytics for Firebase (docs/GOOGLE_OLCUMU.md). The Firebase file comes only from the build
+// (GOOGLE_SERVICES_JSON, the one push uses). Without it the build is the same with the measurement shut.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.similarclub'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.similargooglemeasure"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // The pair of the firebase-messaging 25.0.1 that expo-notifications brings (the same Firebase BoM): raise them together.
+  implementation 'com.google.firebase:firebase-analytics:23.0.0'
+}

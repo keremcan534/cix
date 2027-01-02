@@ -34,6 +34,9 @@ class SimilarRoomServiceModule : Module() {
   // Another app's short sounds, watched while a room is open (OtherSounds): only touched on the UI thread.
   private var otherSounds: OtherSounds? = null
 
+  // My camera in the room, while it is wanted (RoomCamera): only touched on the UI thread.
+  private var roomCamera: RoomCamera? = null
+
   // Kept for a watch that starts later: only touched on the UI thread.
   private var away = false
   private var ownMusic = false
@@ -71,10 +74,13 @@ class SimilarRoomServiceModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SimilarRoomService")
 
-    Events("onBubble", "onOtherMic", "onOutsideCall", "onOtherSound", "onMicFailed")
+    Events("onBubble", "onOtherMic", "onOutsideCall", "onOtherSound", "onMicFailed", "onCameraState", "onCameraOff", "onCameraFree")
 
     OnCreate {
-      RoomAudioService.events = { action -> sendEvent("onBubble", mapOf("action" to action)) }
+      RoomAudioService.events = { action ->
+        if (action == RoomAudioService.EVENT_CAMERA_OFF) sendEvent("onCameraOff", emptyMap<String, Any>())
+        else sendEvent("onBubble", mapOf("action" to action))
+      }
     }
 
     // Called on the UI thread, inside the activity's own pause and resume: never posted for later, as a pause that
@@ -89,6 +95,7 @@ class SimilarRoomServiceModule : Module() {
     OnActivityEntersForeground {
       backgroundFrames.stop()
       away = false
+      roomCamera?.front()
       outsideCalls?.away(false)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) otherSounds?.away(false)
     }
@@ -97,8 +104,14 @@ class SimilarRoomServiceModule : Module() {
 
     OnDestroy {
       RoomAudioService.events = null
+      // The app starts over in the same process (a changed language): a room left a moment before may not have closed its
+      // service yet, and the new start knows nothing of it. The phone was then kept awake with no room open.
+      appContext.reactContext?.let { it.stopService(Intent(it, RoomAudioService::class.java)) }
       UiThreadUtil.runOnUiThread {
         backgroundFrames.stop()
+        roomCamera?.stop()
+        roomCamera = null
+        RoomAudioService.cameraNote = false
         otherMics?.stop()
         otherMics = null
         outsideCalls?.stop()
@@ -117,6 +130,36 @@ class SimilarRoomServiceModule : Module() {
           otherMics = if (on) OtherMics(ctx) { busy -> sendEvent("onOtherMic", mapOf("on" to busy)) }.also { it.start() } else null
         } catch (e: Exception) {
           // Not watched: the room's mic goes on as before.
+        }
+      }
+      true
+    }
+
+    // While on, the camera may run on in the background; onCameraState { held, locked } and onCameraFree { front, still }
+    // (RoomCamera, lib/cam-away-phone).
+    Function("roomCamera") { on: Boolean ->
+      val ctx = appContext.reactContext ?: return@Function false
+      UiThreadUtil.runOnUiThread {
+        try {
+          roomCamera?.stop()
+          roomCamera = if (on) RoomCamera(
+            ctx,
+            { held, locked -> sendEvent("onCameraState", mapOf("held" to held, "locked" to locked)) },
+            { front, still -> sendEvent("onCameraFree", mapOf("front" to front, "still" to still)) },
+          ).also { it.start() } else null
+        } catch (e: Exception) {
+          // Not held: the camera goes off in the background, as it did before.
+        }
+      }
+      true
+    }
+
+    // The others see me: the room's notification says so, with "Kamerayı kapat" (onCameraOff).
+    Function("cameraNote") { on: Boolean ->
+      UiThreadUtil.runOnUiThread {
+        if (RoomAudioService.cameraNote != on) {
+          RoomAudioService.cameraNote = on
+          RoomAudioService.instance?.refreshNote()
         }
       }
       true

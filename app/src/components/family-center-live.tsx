@@ -25,6 +25,7 @@ import { showAlert } from '@/lib/alert';
 import type { GiftPlace } from '@/lib/api';
 import { applyServerUser, liveGift, message, myServerId, once } from '@/lib/live';
 import { useLiveCatalog, visibleGifts } from '@/lib/live/catalog-live';
+import { markSendNote } from '@/lib/live/marks-live';
 import { offeredInSmall } from '@/lib/privilege-gifts';
 import * as fam from '@/lib/live/family';
 import { useApp } from '@/store';
@@ -131,7 +132,7 @@ export function useFamilyGift(list: Gift[], place: GiftPlace | undefined, onSent
   };
   const sheet = (
     <>
-      {to ? <ProfileGiftSheet visible name={to.name} gifts={gifts} coins={coins} svipLevel={svipLevel} onClose={() => setTo(null)} onSend={send} /> : null}
+      {to ? <ProfileGiftSheet visible name={to.name} gifts={gifts} coins={coins} svipLevel={svipLevel} onClose={() => setTo(null)} onSend={send} noteOf={(g) => markSendNote(g, to.id, to.name)} /> : null}
       {stage.node}
     </>
   );
@@ -207,15 +208,15 @@ function GiftWeekTasks() {
   };
   const chest = async (c: fam.FamilyChest) => {
     const name = KABILE_CHESTS.find((x) => x.id === c.id)?.name ?? 'Sandık';
-    if (c.claimed) return showAlert(`${name} alındı`, `Bu hafta ${c.coins} ödül jetonunu aldın. Yeni hafta Pazartesi 00:00'da başlar.`);
-    if (!c.reached) return showAlert(name, `Ailenin bu haftaki gücü ${fmt(c.need)} olunca açılır. İçinde ${c.coins} ödül jetonu var.`);
+    if (c.claimed) return showAlert(`${name} alındı`, `Bu hafta ${c.coins} jeton aldın. Yeni hafta Pazartesi 00:00'da başlar.`);
+    if (!c.reached) return showAlert(name, `Ailenin bu haftaki gücü ${fmt(c.need)} olunca açılır. İçinde ${c.coins} jeton var.`);
     if (mine < 1) return showAlert('Önce katkı ver', 'Sandığı açmak için bu hafta bir görev yap ya da aileden birine hediye gönder.');
     if (busy) return;
     setBusy(true);
     try {
       const r = await once(`family:chest:${c.id}:${ov.week.start}`, (ref) => fam.openChest(c.id, ref));
       applyServerUser(r, `Aile sandığı: ${name}`);
-      showAlert(`${name} açıldı`, `${r.coins} ödül jetonu hesabına eklendi. Ödül jetonu mağazada harcanır.`);
+      showAlert(`${name} açıldı`, `${r.coins} jeton hesabına eklendi. Hediyede de mağazada da harcayabilirsin.`);
       await load();
     } catch (e) {
       showAlert('Sandık açılamadı', message(e));
@@ -256,12 +257,12 @@ function GiftWeekTasks() {
             {ov.chests.map((c) => {
               const name = KABILE_CHESTS.find((x) => x.id === c.id)?.name ?? 'Sandık';
               return (
-                <Pressable key={c.id} style={styles.chest} onPress={() => void chest(c)} accessibilityRole="button" accessibilityLabel={`${name}: ${c.coins} ödül jetonu, ${c.claimed ? 'alındı' : c.reached ? 'açılabilir' : 'kilitli'}`}>
+                <Pressable key={c.id} style={styles.chest} onPress={() => void chest(c)} accessibilityRole="button" accessibilityLabel={`${name}: ${c.coins} jeton, ${c.claimed ? 'alındı' : c.reached ? 'açılabilir' : 'kilitli'}`}>
                   <Ionicons name={c.claimed ? 'cube-outline' : 'cube'} size={30} color={CHEST_TINT[c.id] ?? colors.primary} />
                   <Text style={styles.chestNeed} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                     {fmt(c.need)}
                   </Text>
-                  <Text style={styles.chestReward}>{c.coins} ödül jetonu</Text>
+                  <Text style={styles.chestReward}>{c.coins} jeton</Text>
                   <View style={[styles.alBtn, !c.reached && { backgroundColor: colors.cardAlt }, c.claimed && { backgroundColor: colors.border }]}>
                     {c.claimed || c.reached ? (
                       <Text style={styles.btnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
@@ -276,7 +277,7 @@ function GiftWeekTasks() {
             })}
           </View>
           <Text style={styles.dim}>
-            Güç, üyelerin bu hafta gönderdiği hediyelerdir. Her sandık kişi başı haftada bir açılır; bu hafta görev yapmış ya da hediye göndermiş olmak gerekir. Ödül jetonu yalnızca mağazada harcanır.
+            Güç, üyelerin bu hafta gönderdiği hediyelerdir. Her sandık kişi başı haftada bir açılır; bu hafta görev yapmış ya da hediye göndermiş olmak gerekir. Kazandığın jeton hediyede de mağazada da harcanır.
           </Text>
         </Card>
 

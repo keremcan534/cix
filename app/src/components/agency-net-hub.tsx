@@ -23,7 +23,7 @@ import { Button, Header } from '@/components/ui';
 import { demoMe } from '@/data/agency-net-demo';
 import { LEVEL_TEXT, PARTY_TEXT, STATUS_TEXT, TRANSFER_STATUS, TRANSFER_TEXT, VIEWER_TEXT, agencyNet, errorText, fmtDate, fmtDateTime, runAction, unavailable, useNet, type Leave, type LeaveState, type Me, type Transfer } from '@/lib/agency-net';
 import * as agencyChat from '@/lib/live/agency-chat';
-import { checkNote, feeText, shortBy } from '@/lib/agency-leave-view';
+import { checkNote, feeText, leaveStep, shortBy } from '@/lib/agency-leave-view';
 import { joinedNote, parseEarnVerify } from '@/lib/earn-verify';
 import { showAlert } from '@/lib/alert';
 import { updateProfile } from '@/lib/api';
@@ -250,14 +250,15 @@ function Membership({ d, demo, reload, askFor }: { d: Me; demo: boolean; reload:
   );
 }
 
-/** Ajanstan ayrıl (owners, 10 Dec 2026): ask → the agency lets me go free or names a fee → I pay it or withdraw. */
-function LeaveFlow({ demo, reload, askFor, decisionDays, pickDays }: { demo: boolean; reload: () => void; askFor: ReturnType<typeof useAsk>[1]; decisionDays: number; pickDays: number }) {
+type LeaveProps = { demo: boolean; reload: () => void; askFor: ReturnType<typeof useAsk>[1]; decisionDays: number; pickDays: number };
+/**
+ * Ajanstan ayrıl (owners, 10 Dec 2026): ask → the agency lets me go free or names a fee → I pay it or withdraw.
+ * My request and its steps, for this screen (LeaveFlow) and Yayıncı Merkezi's last line (components/leave-foot).
+ */
+export function useLeave({ demo, reload, askFor, decisionDays, pickDays }: LeaveProps) {
   const { me } = useApp();
   const q = useNet<LeaveState>(me.name, agencyNet.leaveState, () => ({ leave: null, withdrawable: 0, nextAt: null }), ['leave']);
   const done = () => (q.reload(), reload());
-  if (!q.data) return q.error ? <Text style={st.note}>{q.error}</Text> : null;
-  const { leave, withdrawable, nextAt } = q.data;
-  const open = leave && (leave.status === 'pending' || leave.status === 'awaiting_payment') ? leave : null;
   const ask = async () => {
     const r = await askFor({ title: 'Ajanstan ayrıl', message: `Talebin ajans sahibine gider. Ücretsiz bırakabilir ya da bir ayrılma ücreti yazabilir; cevap vermezse ${decisionDays} gün sonra ücretsiz ayrılırsın. İstersen kısa bir not yaz.`, reasonLabel: 'Not (isteğe bağlı)', min: 0, confirm: 'Talep gönder', danger: true, place: 'agency.leave', check: (t) => { const c = checkNote(t); return 'error' in c ? c.error : null; } });
     if (!r) return;
@@ -275,6 +276,15 @@ function LeaveFlow({ demo, reload, askFor, decisionDays, pickDays }: { demo: boo
       { text: 'Vazgeç', style: 'cancel' },
       { text: `${feeText(l.fee ?? 0)} öde`, onPress: () => void runAction(demo, () => agencyNet.payLeave(l.id), `Ayrıldın. ${pickNote(pickDays)}`, done) },
     ]);
+  return { state: q.data, error: q.error, ask, withdraw, pay };
+}
+
+function LeaveFlow(p: LeaveProps) {
+  const { state, error, ask, withdraw, pay } = useLeave(p);
+  const { decisionDays } = p;
+  if (!state) return error ? <Text style={st.note}>{error}</Text> : null;
+  const { leave, withdrawable, nextAt } = state;
+  const open = leaveStep(leave) === 'ask' ? null : leave;
   if (!open) {
     // The server sends nextAt only while the wait lasts.
     const waitUntil = nextAt;

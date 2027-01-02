@@ -15,10 +15,29 @@ import { createStayAwake } from '@/lib/stay-awake';
 
 let set = false;
 
-export function mixWithVoices() {
-  if (!ownSoundsMaySetMode(Platform.OS, voiceAudio.held(), set)) return;
+/**
+ * For a player whose status nobody reads (a game sound, the cash sound). expo-audio reports on every player twice a second
+ * from its first sound until it is let go, playing or not, and wakes the app's main thread for each: once an hour here.
+ */
+export const UNWATCHED = { updateInterval: 3_600_000 };
+
+const setMode = () => {
   set = true;
-  void setAudioModeAsync({ interruptionMode: 'mixWithOthers', allowsRecording: true, playsInSilentMode: true, shouldPlayInBackground: false }).catch(() => {});
+  return setAudioModeAsync({ interruptionMode: 'mixWithOthers', allowsRecording: true, playsInSilentMode: true, shouldPlayInBackground: false }).catch(() => {});
+};
+
+export function mixWithVoices() {
+  if (ownSoundsMaySetMode(Platform.OS, voiceAudio.held(), set)) void setMode();
+}
+
+/**
+ * Before a voice recording (lib/room-take). On iPhone also while a room is open: without this mode expo-audio refuses to
+ * record, and its recorder sets the same category by itself. The room's mic is let go by then, so no voice processing is
+ * disturbed, and the room's own category is put back right after the recording (lib/webrtc-globals roomAudioBack).
+ */
+export async function mixForTake() {
+  if (Platform.OS === 'ios') await setMode();
+  else mixWithVoices();
 }
 
 /** At start-up, before any room or call (Android only, see above). */
@@ -38,7 +57,7 @@ let keeper: AudioPlayer | undefined;
 export function keepSessionForVoices() {
   if (Platform.OS !== 'ios' || keeper) return;
   try {
-    keeper = createAudioPlayer(require('../../assets/sfx/tap.wav'), { keepAudioSessionActive: true });
+    keeper = createAudioPlayer(require('../../assets/sfx/tap.wav'), { ...UNWATCHED, keepAudioSessionActive: true });
     keeper.volume = 0;
     keeper.play();
   } catch {

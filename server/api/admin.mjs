@@ -32,6 +32,10 @@
 //     women's face rule (woman-rule.mjs) holds as for anyone. Audited 'gender_fix'.
 //   POST /api/admin/users/name { id, name, reason }  → { name, before }   changes the profile name (owners, 21 Dec 2026:
 //     an offensive or nonsense one), 1–40 characters; audited 'name_fix'. The person may change it again in the app.
+//   POST /api/admin/users/phone-login { id, phone, reason }  → { phone, until }   Telefonla giriş tanımla (owners, 1 Jan
+//     2027: a reset phone, an account opened with Google): who proves the number with an SMS code within 7 days signs in
+//     to the account (phone-login.mjs). It hands the account over, so only the finance panel's Süper yönetici, on
+//     anyone's; audited 'phone_login_grant' with the masked number, and the account gets a security notice.
 //   Both as the birth date: admins only, a reason of 5–300 characters, not your own account, staff's only from higher
 //   up; the finance panel's Süper yönetici anyone's.
 // The search also takes a number (public-no.mjs whoIs): someone's own (their profile's ID and their room's), a special
@@ -45,6 +49,8 @@ import { deviceHolderSql, streamerKindSql } from './streamer-rule.mjs';
 import { womanSql } from './woman-rule.mjs';
 import { STAFF_RANK, applySanction, audit, liftSanction, mayLift, permsOf, staffActor, staffRank } from './sanctions.mjs';
 import { checkBirthDate, eraseAccount } from './social.mjs';
+import { isReviewPhone, normalizePhone, phoneCountryOk } from './auth.mjs';
+import { grantPhoneLogin, maskedPhone, phoneLoginNotice } from './phone-login.mjs';
 import { syncWoman } from './verify.mjs';
 import { isPanelActor, ownAccounts, panelDetail } from './panel.mjs';
 import { removeFiles, removeUserFiles } from './media.mjs';
@@ -452,6 +458,25 @@ export const adminRoutes = {
     // The rooms they are in show the new name on their mic now (economy.mjs announceLook renames them in LiveKit).
     void import('./economy.mjs').then((m) => m.announceLook(id, name)).catch(() => {});
     return { name, before };
+  },
+
+  async 'POST /api/admin/users/phone-login'(req) {
+    const me = await owner(req);
+    if (!panelSuper(me)) throw new HttpError(403, 'Telefonla girişi yalnız Süper yönetici, yönetim panelinden tanımlar');
+    const b = await readJson(req);
+    const id = userId(b.id);
+    const phone = normalizePhone(b.phone);
+    if (!phone || isReviewPhone(phone)) throw new HttpError(400, 'Geçerli bir telefon numarası yaz');
+    if (!phoneCountryOk(phone)) throw new HttpError(400, 'Bu ülkenin numaralarına giriş kodu gönderilmiyor');
+    const reason = reasonOf(b.reason);
+    const until = await tx(async (c) => {
+      await correctable(c, me, id, 'giriş yolunu');
+      const end = await grantPhoneLogin(c, id, phone);
+      await audit(c, { actor: me.id, role: me.role, action: 'phone_login_grant', target: id, detail: { phone: maskedPhone(phone), reason, ...panelDetail(me) } });
+      return end;
+    });
+    await phoneLoginNotice(id, phone, until);
+    return { phone, until: until.toISOString() };
   },
 
   async 'GET /api/admin/reports'(req, url) {

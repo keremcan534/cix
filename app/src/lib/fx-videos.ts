@@ -31,8 +31,9 @@ const FREE_BYTES = 500 * 1024 * 1024;
 // answer began (19 Dec 2026, the server's log), so no gift or entry video ever arrived. The app fetches them itself.
 const DOWNLOAD = { sessionType: FileSystem.FileSystemSessionType.FOREGROUND };
 
-/** `back`: plays over the room's background, under its mics and chat (lib/fx-videos-core FxVideo). */
-export type FxMedia = { uri: string; ms: number; back?: true };
+/** `back`: plays over the room's background, under its mics and chat; `seat`: over its receivers (lib/fx-videos-core FxVideo);
+ *  `open`: the clip that plays over the whole screen before it, when it is on the phone too. */
+export type FxMedia = { uri: string; ms: number; back?: true; seat?: { hit?: number }; open?: FxMedia };
 export type FxState = { list: FxVideo[]; ready: ReadonlySet<string>; loading: ReadonlySet<string> };
 
 let state: FxState = { list: [], ready: new Set(), loading: new Set() };
@@ -247,8 +248,9 @@ export function setFxVideos(list: FxVideo[] | null, opts: { prefetch: boolean })
 export function fxMedia(kind: FxKind, id: string): FxMedia | null {
   const v = listed(kind, id);
   if (!v || !DIR) return null;
+  const open = v.opens ? fxMedia('open', id) : null;
   const name = fxFileName(v);
-  if (state.ready.has(name)) return { uri: `${DIR}${name}`, ms: v.ms, ...(v.back ? { back: true as const } : {}) };
+  if (state.ready.has(name)) return { uri: `${DIR}${name}`, ms: v.ms, ...(v.back ? { back: true as const } : {}), ...(v.seat ? { seat: v.seat } : {}), ...(open ? { open } : {}) };
   // Before the first look into the folder the clip may well be there: the look comes first, then the download.
   // Called while a room draws, so the line (and the screens that watch it) changes after that.
   if (scanned) setTimeout(() => wantNow(v), 0);
@@ -262,6 +264,7 @@ export function fxMedia(kind: FxKind, id: string): FxMedia | null {
 export function warmFx(kind: FxKind, id: string) {
   const v = listed(kind, id);
   if (v && prefetch && scanned) wantNow(v);
+  if (v?.opens) warmFx('open', id);
 }
 
 /**

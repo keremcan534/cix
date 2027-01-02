@@ -99,6 +99,8 @@ async function startSession() {
   if (wait > 0) await new Promise((done) => setTimeout(done, wait));
   if (voiceAudio.held() === 0) return;
   await AudioSession.startAudioSession();
+  // Let go while it was starting: releaseAudio has stopped the guard already, and one begun now would never end.
+  if (voiceAudio.held() === 0) return;
   if (guard === undefined && Platform.OS === 'android') guard = setInterval(checkCallMode, GUARD_MS);
 }
 export async function releaseAudio(who: 'room' | 'call') {
@@ -155,6 +157,16 @@ export async function endOutput() {
   if (voiceAudio.held() === 0) return;
   await iosNow(false).catch(() => {});
   await AudioSession.selectAudioOutput('default').catch(() => {});
+}
+
+/**
+ * A voice message was recorded while a room was open (lib/room-take). iPhone: the recorder left its own audio settings; the
+ * room's are set again, so its voices stay on the speaker or the headset as before. My mic, when it opens next, brings the
+ * talking ones itself. In a call the audio is the call's.
+ */
+export async function roomAudioBack() {
+  if (Platform.OS !== 'ios' || !voiceAudio.has('room') || voiceAudio.has('call')) return;
+  await iosNow(false);
 }
 
 // Android stops the app's timers in the background unless a headless task runs. The room service holds this one for as

@@ -42,6 +42,7 @@ import { userCardRoutes } from './user-card.mjs';
 import { userSummaryRoutes } from './user-summary.mjs';
 import { coinEconomyRoutes } from './coin-economy.mjs';
 import { freeCoinRoutes } from './free-coins.mjs';
+import { shopEarningRoutes } from './shop-earnings.mjs';
 import { diditCostRoutes } from './didit-cost.mjs';
 import { smsCostRoutes } from './sms-cost.mjs';
 import { lookupRoutes } from './public-no.mjs';
@@ -57,6 +58,7 @@ import { adCohortRoutes } from './ad-cohort.mjs';
 import { googleAdsRoutes } from './google-ads.mjs';
 import { agencyChatRoutes } from './agency-chat.mjs';
 import { agencyAssistantRoutes } from './agency-assistants.mjs';
+import { agencyAssistantAdminRoutes } from './agency-assistants-admin.mjs';
 import { agencyLeaveRoutes } from './agency-leave.mjs';
 import { recordIncome } from './agency-lib.mjs';
 import { authRoutes, startOtpSweep, stopOtpSweep, withSignIn } from './auth.mjs';
@@ -87,7 +89,7 @@ import { auditPanel, panelOf, panelUser } from './panel.mjs';
 import { sendArt } from './art.mjs';
 import { refreshAutoWords, startAutoWords, stopAutoWords } from './auto-words.mjs';
 import { startFxOrder, stopFxOrder } from './fx-order.mjs';
-import { allGifts, customGiftRoutes, refreshCustomGifts, sendCustomFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
+import { allGifts, customGiftRoutes, refreshCustomGifts, sendCustomFx, sendOpeningFx, startCustomGifts, stopCustomGifts, hasRankGifts } from './custom-gifts.mjs';
 import { luckyRoutes } from './lucky.mjs';
 import { refreshLuckyArt, sendLuckyFx, startLuckyArt, stopLuckyArt } from './lucky-art.mjs';
 import { addCatalogPack, emojiRoutes, refreshEmoji, startEmoji, stopEmoji } from './emoji.mjs';
@@ -145,6 +147,8 @@ import { callLogRoutes } from './call-log.mjs';
 import { privacyRoutes, startPrivacyPerks, stopPrivacyPerks } from './privacy.mjs';
 import { nearbyRoutes, startNearby, stopNearby } from './nearby.mjs';
 import { installSourceRoutes } from './install-source.mjs';
+import { adBuyersRoutes } from './ad-buyers.mjs';
+import { firstTopupRoutes } from './first-topup.mjs';
 import { notifyPrefsRoutes } from './notify-prefs.mjs';
 import { purchaseRoutes } from './purchases.mjs';
 import { pkRoutes } from './pk.mjs';
@@ -171,6 +175,7 @@ import { djLiveRoutes } from './dj-live.mjs';
 import { musicRoutes, startMusicSweep, stopMusicSweep } from './music.mjs';
 import { danceRoutes, sendDanceFile, startDance, stopDance } from './dance.mjs';
 import { roomVideoRoutes } from './room-video.mjs';
+import { roomLevelsAdminRoutes } from './room-levels-admin.mjs';
 import { roomSeatColorRoutes, startSeatColorSweep } from './room-seat-color.mjs';
 import { roomRankRoutes, startRoomRank } from './room-rank.mjs';
 import { cilveRoutes } from './cilve.mjs';
@@ -455,6 +460,7 @@ const routes = {
   ...luckyRoutes,
   ...emojiRoutes,
   ...levelRoutes,
+  ...roomLevelsAdminRoutes,
   ...rankPrivilegeRoutes,
   ...rankPrivilegeAdminRoutes,
   ...rankWelcomeRoutes,
@@ -513,6 +519,8 @@ const routes = {
   ...privacyRoutes,
   ...nearbyRoutes,
   ...installSourceRoutes,
+  ...adBuyersRoutes,
+  ...firstTopupRoutes,
   ...notifyPrefsRoutes,
   ...callLogRoutes,
   ...eventRoutes,
@@ -547,6 +555,7 @@ const routes = {
   ...userCardRoutes,
   ...userSummaryRoutes,
   ...freeCoinRoutes,
+  ...shopEarningRoutes,
   ...coinEconomyRoutes,
   ...diditCostRoutes,
   ...smsCostRoutes,
@@ -561,6 +570,7 @@ const routes = {
   ...googleAdsRoutes,
   ...agencyChatRoutes,
   ...agencyAssistantRoutes,
+  ...agencyAssistantAdminRoutes,
   ...agencyLeaveRoutes,
   ...configRoutes,
   ...alertRoutes,
@@ -676,6 +686,7 @@ const server = http.createServer(async (req, res) => {
       else if (name.startsWith('r/')) await sendRocketFx(req, res, name.slice(2));
       // A Şanslı package's video (lucky-art.mjs).
       else if (name.startsWith('l/')) await sendLuckyFx(req, res, name.slice(2));
+      else if (name.startsWith('o/')) await sendOpeningFx(req, res, name.slice(2));
       else if (name.startsWith('d/')) sendDanceFile(req, res, name.slice(2));
       else if (name.startsWith('art/')) sendArt(req, res, name.slice(4));
       else sendFx(req, res, name);

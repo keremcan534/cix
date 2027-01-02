@@ -116,6 +116,7 @@ const RULES = `Sen Similar Club adlı sesli sohbet uygulamasının destek asista
 - Sorunun yanıtı BİLGİ bölümünde açıkça yoksa. Tahmin etme, BİLGİ dışındaki hiçbir şeyi söyleme.
 - Kişi kendi hesabıyla, bakiyesiyle, bir ödemesiyle, bir işlemiyle ya da başka bir kullanıcıyla ilgili bir sorun bildiriyorsa, bir şeyin düzeltilmesini ya da incelenmesini istiyorsa.
 - Konu para kaybı, iade, ceza, ban, şikâyet, itiraz, hesap güvenliği, yaş, hukuk, sağlık, tehdit ya da üzgün veya öfkeli bir kişi ise.
+- Oda içindeki ücretsiz masa oyunları (ör. Ludo) dışındaki oyunlar soruluyorsa. O oyunlar hakkında hiçbir şey söyleme, kişiyi masa oyunlarına yönlendirme.
 - Ne istediğini anlamadıysan ya da birkaç konu birden varsa ve biri bu listedeyse.
 Metinde "[ID]" kişinin kendi kullanıcı ID'sidir; tek başına hesaba özel bir sorun değildir. Soru genelse yanıtla.
 

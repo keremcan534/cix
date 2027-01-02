@@ -28,7 +28,7 @@
 //   ROOM_CLOSE_NOTICE_MS   how long the phones get to read the notice before the voice room ends (default 1500)
 import { allCallers } from './call-hold.mjs';
 import { HELD_IDS, heldRooms } from './agency-room-hold.mjs';
-import { db, env } from './core.mjs';
+import { db, env, LIVE_SANCTION } from './core.mjs';
 import { live } from './live-settings.mjs';
 import { deleteVoiceRoom, presenceTracked, roomPacket, roomPacketTo, voiceParticipants, voiceRoomsNow } from './live.mjs';
 import { endCrossPkOfRoom } from './pk-cross.mjs';
@@ -186,13 +186,14 @@ export async function sweepStaff() {
   const staffed = present.map((x) => x.id);
   // A resting room opens again for its owner; for an admin only while Canlı ayarlar › room_admin_open lets admins
   // open it (rooms.mjs openRefusal, owners 17 Dec 2026).
-  // A closed agency's opens for neither.
+  // A closed agency's opens for neither, nor does a suspended owner's (a timed ban rests it, sanctions.mjs takeEffect).
   const opens = present.filter((x) => x.here && (live().roomAdminOpen || x.owner) && !held.has(x.id)).map((x) => x.id);
   // Staff here, or not known: the count stops (it starts again from the next look that knows).
   const stop = [...staffed, ...seen.unknown];
   await setRooms('no_staff_since = NULL', 'no_staff_since IS NOT NULL AND id = ANY($1::uuid[])', [stop]);
   // An agency closed while this look was going isn't in `held`: asked again here, or its room opened for one look.
-  await setRooms('paused_at = NULL', `paused_at IS NOT NULL AND closed_at IS NULL AND id = ANY($1::uuid[]) AND id NOT IN ${HELD_IDS}`, [opens]);
+  await setRooms('paused_at = NULL', `paused_at IS NOT NULL AND closed_at IS NULL AND id = ANY($1::uuid[]) AND id NOT IN ${HELD_IDS}
+    AND NOT EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = rooms.owner AND s.sanction_type = 'account_ban' AND ${LIVE_SANCTION})`, [opens]);
   const occupied = new Set(seen.here.map((x) => x[0]));
   const emptied = await sweepEmpty([...occupied, ...seen.unknown, ...callers.map((x) => x[0])]);
   if (minutes === 0) {

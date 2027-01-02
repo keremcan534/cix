@@ -9,8 +9,8 @@ import { watchSounds } from '@/lib/other-sound';
 import { watchOutsideCalls } from '@/lib/outside-call';
 import { watchRoomBattery } from '@/lib/room-battery';
 import { engineEvent, getSession, phoneCall, setEngine, watchSession } from '@/lib/room-session';
-import { audioInBackground, checkCallMode, ensureWebRtc, holdAudio, micStarted, releaseAudio, watchRoomVoices } from '@/lib/webrtc-globals';
-import { watchMicFailures, watchOtherMics } from '../../modules/similar-room-service';
+import { audioInBackground, checkCallMode, ensureWebRtc, holdAudio, micStarted, releaseAudio, roomAudioBack, watchRoomVoices } from '@/lib/webrtc-globals';
+import { watchCameraFree, watchMicFailures, watchOtherMics } from '../../modules/similar-room-service';
 
 export function setupVoice(name: () => string) {
   const url = process.env.EXPO_PUBLIC_LIVEKIT_URL;
@@ -54,16 +54,18 @@ export function setupVoice(name: () => string) {
     onRoomOpen: () => holdAudio('room'),
     onRoomClosed: () => releaseAudio('room'),
     onCamera: effectsOnNewCameras,
+    onCameraFree: watchCameraFree,
     backgroundAudio: audioInBackground,
     onMicStarted: micStarted,
     shareMic: watchOtherMics,
     onMicFailed: watchMicFailures,
+    onRecorded: roomAudioBack,
   });
   watchRoomVoices({
     due: () => engine.voicesDue?.() ?? false,
     rejoin: () => engine.rejoin?.(),
-    // The phone is the call's until it is over: nothing is brought back before.
-    calling: () => getSession().session?.interruption === 'phone_call',
+    // The phone is the call's, or the voice message's I record, until it is over: nothing is brought back before.
+    calling: () => getSession().session?.interruption === 'phone_call' || !!getSession().session?.recording,
   });
   setEngine(engine);
 }

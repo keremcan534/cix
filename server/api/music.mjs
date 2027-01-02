@@ -67,14 +67,15 @@ import { checkUpload, mayKeepMusic, removeFiles, storageOn, uploadAddress, verif
 import { readyTrack, readyUrl } from './dance.mjs';
 // rooms.mjs imports this file too; its functions are only used inside handlers, after both have loaded.
 import { endDjLive, phoneSoundOf } from './dj-live.mjs';
+import { roomDoc } from './levels.mjs';
 import { announceRoom } from './live.mjs';
 import { audit } from './sanctions.mjs';
 import { lockSendAccounts } from './send-locks.mjs';
 import { ROOM_MAX_LEVEL, liveKitName, pushRoomMeta, roomLevel } from './rooms.mjs';
 
-/** DJs a room may have at each level (app data/catalog ROOM_LIMITS djs): 3, rising at the admins' rate. */
+/** DJs a room may have at each level until the panel changes them (app data/catalog ROOM_LIMITS djs): 3, rising at the admins' rate. */
 export const DJ_LIMITS = [3, 3, 3, 3, 3, 4, 5, 7, 8, 9, 10, 12, 14, 16, 18];
-export const djLimit = (level) => DJ_LIMITS[Math.min(Math.max(level, 1), ROOM_MAX_LEVEL) - 1];
+export const djLimit = (level) => roomDoc().levels[Math.min(Math.max(level, 1), ROOM_MAX_LEVEL) - 1].dj;
 const LIBRARY_MAX = 50;
 /** Rows on a room's list (the app's LIST_MAX). */
 export const LIST_MAX = 50;

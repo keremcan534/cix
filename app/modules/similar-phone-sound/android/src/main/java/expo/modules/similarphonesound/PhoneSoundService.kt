@@ -31,6 +31,7 @@ class PhoneSoundService : Service() {
   private var projection: MediaProjection? = null
   private var capture: PhoneCapture? = null
   private var ended = false
+  private var words: Intent? = null
 
   private val taken = object : MediaProjection.Callback() {
     override fun onStop() = finish(WHY_SYSTEM)
@@ -55,9 +56,14 @@ class PhoneSoundService : Service() {
       projection = p
       p.registerCallback(taken, main)
       mix.begin()
-      capture = PhoneCapture(p, mix) { main.post { finish(WHY_ERROR) } }.also { it.start() }
+      // Kept before it starts: one that fails half way has its recorder open, and release() closes it.
+      val taking = PhoneCapture(p, mix) { main.post { finish(WHY_ERROR) } }
+      capture = taking
+      taking.start()
       if (!AiDenoise.setAfter(mix)) throw IllegalStateException("the voice engine isn't ready")
       running = true
+      words = intent
+      shown = this
       answer(null)
     } catch (e: Exception) {
       Log.w(TAG, "the phone's sound not taken", e)
@@ -67,6 +73,14 @@ class PhoneSoundService : Service() {
       answer(e)
     }
     return START_NOT_STICKY
+  }
+
+  /** The notification's words only: the service and the consent stay as they are. */
+  private fun say(title: String, text: String) {
+    val w = words ?: return
+    if (!running) return
+    w.putExtra(EXTRA_TITLE, title).putExtra(EXTRA_TEXT, text)
+    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, build(w))
   }
 
   /** Over by itself: the app hears why (onStop). */
@@ -81,6 +95,7 @@ class PhoneSoundService : Service() {
 
   private fun release() {
     running = false
+    if (shown === this) shown = null
     letGo()
     capture?.stop()
     capture = null
@@ -154,6 +169,13 @@ class PhoneSoundService : Service() {
 
     @Volatile var running = false
       private set
+
+    /** The one whose notification is up. Main thread only. */
+    private var shown: PhoneSoundService? = null
+
+    internal fun say(title: String, text: String) {
+      shown?.say(title, text)
+    }
 
     /**
      * Out of the mic's way once nothing is sent. Not while "Sesim de gitsin" is off: the voice stays silent until the

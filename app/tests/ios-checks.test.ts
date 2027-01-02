@@ -37,7 +37,7 @@ describe('iPhone denetimi', () => {
 
   test('Güzellik düğmesi yalnız filtre olan telefonda; görüşmede ses kaydı yok', () => {
     assert.match(src('components/call-stage.tsx'), /\{hasBeauty && <Tool icon="sparkles"/);
-    for (const f of ['components/voice-intro.tsx', 'components/family-chat-live.tsx']) assert.match(src(f), /if \(voiceAudio\.held\(\) > 0\) return showAlert\('Görüşmedesin'/, f);
+    for (const f of ['components/voice-intro.tsx', 'components/family-chat-live.tsx']) assert.match(src(f), /if \(voiceAudio\.has\('call'\)\) return showAlert\('Görüşmedesin'/, f);
   });
 
   test('gelen arama iPhone’da da titreşir; oyun kenardan kaydırınca kapanmaz', () => {

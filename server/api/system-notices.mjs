@@ -122,7 +122,7 @@ export function itemNotice({ target, category = 'bag_gift', ref, item, days, ori
   });
 }
 
-/** A bonus (coins or a bag gift) someone got: `what` says it ("25 ödül jetonu"), `origin` from where; `title` its own heading. */
+/** A bonus (coins or a bag gift) someone got: `what` says it ("25 jeton"), `origin` from where; `title` its own heading. */
 export const bonusNotice = ({ target, ref, origin, what, detail = [], data = {}, link = '/cuzdan', push, title = '🎁 Bonus Kazandın' }) =>
   systemNotice({
     target,

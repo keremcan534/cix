@@ -29,7 +29,7 @@
 // eraseAccount; the album files with media.mjs removeUserFiles). Someone who blocked me can't be read.
 import { HttpError, PLAN_PER_CALL, anyId, auth, db, env, idsValue, int, limit, publicText, readJson, subActive, tx, userId } from './core.mjs';
 import { GIFTS } from './catalog.mjs';
-import { charmLevel, hasPerk, levelsRev, wealthLevel } from './levels.mjs';
+import { charmLevel, hasPerk, levelsRev, roomDoc, wealthLevel } from './levels.mjs';
 import { NOT_SUSPENDED, rankTierOf } from './rank-privileges.mjs';
 import { customGiftIds } from './custom-gifts.mjs';
 import { LIVE, announceLook } from './economy.mjs';
@@ -208,7 +208,8 @@ function badgeRules(s = live()) {
   const v = (x, d) => (Number.isSafeInteger(x) ? x : d);
   return {
     medal: { weekTop: v(s.medalWeekTop, MEDAL_DEFAULTS.weekTop), generousPeople: v(s.medalGenerousPeople, MEDAL_DEFAULTS.generousPeople), friends: v(s.medalFriends, MEDAL_DEFAULTS.friends) },
-    title: { roomLevel: v(s.titleRoomLevel, TITLE_DEFAULTS.roomLevel), risingCharm: v(s.titleRisingCharm, TITLE_DEFAULTS.risingCharm), risingDays: v(s.titleRisingDays, TITLE_DEFAULTS.risingDays) },
+    // Closed in the panel (Oda seviyeleri): no room reaches it.
+    title: { roomLevel: roomDoc().off.title ? 99 : v(s.titleRoomLevel, TITLE_DEFAULTS.roomLevel), risingCharm: v(s.titleRisingCharm, TITLE_DEFAULTS.risingCharm), risingDays: v(s.titleRisingDays, TITLE_DEFAULTS.risingDays) },
   };
 }
 /** This week's top receivers (Haftanın Yıldızı), read again at most once a minute (LEVELS_CACHE_MS). */

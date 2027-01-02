@@ -24,6 +24,7 @@ const num = (v) => (typeof v === 'number' ? v : 0);
 /** Each report's own figures (what it says of the time or the machine left out). */
 const REPORTS = {
   'mağaza satışı': async () => (await report('/api/admin/shop/sales')).total.own,
+  'çarşı kazancı': async () => (await report('/api/admin/shop/earnings')).totals,
   'hediye gönderim sayısı': async () => (await report('/api/admin/gifts?builtin=1')).gifts.find((g) => g.id === 'g5').sent,
   'oyun raporu': async () => (await report('/api/admin/games/report')).periods,
   'ücretli mesaj raporu': async () => {
@@ -55,6 +56,7 @@ const all = async () => Object.fromEntries(await Promise.all(Object.entries(REPO
 async function live(a, b, c) {
   await q("INSERT INTO gift_events (sender, recipient, gift_id, count, unit_price, total, ref) VALUES ($1, $2, 'g5', 10, 500, 5000, $3)", [a, b, ref()]);
   await q("INSERT INTO entitlements (user_id, sku, kind, price, source, ref) VALUES ($1, 'sf1', 'frame', 900, 'buy', $2)", [a, ref()]);
+  await q("INSERT INTO ledger (user_id, currency, amount, balance, reason, ref, channel, detail) VALUES ($1, 'coin', -900, 0, 'Mağaza: deneme (30 gün)', $2, 'google', $3)", [a, ref(), JSON.stringify({ sku: 'sf1', kind: 'frame', lots: [{ channel: 'google', amount: 900 }] })]);
   await q("INSERT INTO game_wallet_tx (provider, tx_id, kind, user_id, game, round_id, amount, coin_leg) VALUES ('yorunge', $2, 'debit', $1, 'deneme', $2, 100, 100)", [a, ref()]);
   const msg = (await one("INSERT INTO messages (sender, recipient, body, ref, source) VALUES ($1, $2, 'selam', $3, 'quick_reply') RETURNING id", [a, b, ref()])).id;
   await q("INSERT INTO message_holds (message_id, payer, earner, coins, status, delivered_at, deadline_at, settled_at, replied_at, ref) VALUES ($1, $2, $3, 50, 'won', now(), now() + interval '1 day', now(), now(), $4)", [msg, a, b, ref()]);

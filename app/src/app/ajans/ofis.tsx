@@ -74,7 +74,7 @@ import {
 } from '@/lib/agency-net';
 import { bankSaleOf, bankSaleState } from '@/lib/agency-bank-sale';
 import { TEAM_SHOWN, teamCandidates } from '@/lib/agency-team';
-import { feeText, parseFee } from '@/lib/agency-leave-view';
+import { feeText, parseFee, waitingLeaves } from '@/lib/agency-leave-view';
 import { NoticeCard, UnverifiedTag } from '@/components/earn-verify-card';
 import { earningsCsv } from '@/lib/agency-export';
 import { agencyEarnCard, parseEarnVerify, tagged } from '@/lib/earn-verify';
@@ -103,17 +103,18 @@ const METHOD_TEXT: Record<string, string> = { code: 'Kod', link: 'Bağlantı', i
 
 export default function AgencyOffice() {
   // hub=1: opened as the owner's agency entry (components/agency-net-hub), so the entry's other sections are a tab.
-  const params = useLocalSearchParams<{ id?: string; hub?: string }>();
+  const params = useLocalSearchParams<{ id?: string; hub?: string; sekme?: string }>();
   const id = typeof params.id === 'string' ? params.id : '';
   const hub = params.hub === '1';
   const live = liveMode();
   const { me } = useApp();
   const q = useNet(me.name, () => agencyNet.overview(id), () => demoOverview(id || 'demo-top'), [id]);
-  const [tab, setTab] = useState<Tab>('summary');
+  // sekme=talepler: a leave request's notification (lib/push-target).
+  const [tab, setTab] = useState<Tab>(params.sekme === 'talepler' ? 'requests' : 'summary');
   const [askNode, ask] = useAsk();
   const o = q.data;
   const can = (p: string) => !!o?.perms.includes(p);
-  const tabs: { key: Tab; label: string; perm?: string; badge?: number; hidden?: boolean }[] = [
+  const tabs: { key: Tab; label: string; perm?: string; badge?: number; alert?: boolean; hidden?: boolean }[] = [
     { key: 'summary', label: 'Özet' },
     { key: 'streamers', label: 'Yayıncılar', perm: 'streamers.view' },
     { key: 'subs', label: 'Referans ajanslar', perm: 'subagencies.view', badge: o?.counts.pending_subs },
@@ -124,7 +125,7 @@ export default function AgencyOffice() {
     // Kazanç is gone (owners, 26 Nov 2026): the payout is asked for on Gelir, each record is in the streamer's own
     // record (Yayıncılar), the week's figures on Özet. The centre still sees it in its own view.
     { key: 'earnings', label: 'Kazanç', perm: 'reports.commission', hidden: !!o && (o.viewer === 'owner' || o.viewer === 'staff') },
-    { key: 'requests', label: 'Talepler', perm: 'streamers.view', badge: o ? o.counts.pending_requests + o.counts.pending_transfers : 0 },
+    { key: 'requests', label: 'Talepler', perm: 'streamers.view', badge: o ? o.counts.pending_requests + o.counts.pending_transfers : 0, alert: waitingLeaves(o?.counts) > 0 },
     { key: 'team', label: 'Ekip', perm: 'staff.manage', hidden: !!o && !['owner', 'staff'].includes(o.viewer) },
     // Ajans asistanı: only the owner names assistants and sets their share (server/api/agency-assistants.mjs).
     { key: 'assistants', label: 'Asistanlar', hidden: !o || o.viewer !== 'owner' },
@@ -139,7 +140,7 @@ export default function AgencyOffice() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <Backdrop scene={SCENES.family} />
       <Header title={o?.agency.name ?? 'Ajans'} right={<Pressable onPress={q.reload} hitSlop={10} accessibilityLabel="Yenile"><Ionicons name="refresh" size={22} color="#fff" /></Pressable>} />
-      {o && <Tabs value={cur.key} onChange={setTab} options={shown.map((t) => ({ key: t.key, label: t.label, badge: t.badge, locked: !!t.perm && !can(t.perm) }))} />}
+      {o && <Tabs value={cur.key} onChange={setTab} options={shown.map((t) => ({ key: t.key, label: t.label, badge: t.badge, alert: t.alert, locked: !!t.perm && !can(t.perm) }))} />}
       <KeyboardAvoid style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
         {/* One state for "nothing to show here" (no agency picked, or the server refused with 403), never demo data. */}
@@ -153,7 +154,7 @@ export default function AgencyOffice() {
               !ctx ? null : locked ? (
                 <Locked perm={cur.perm!} />
               ) : cur.key === 'summary' ? (
-                <Summary c={ctx} />
+                <Summary c={ctx} toRequests={() => setTab('requests')} />
               ) : cur.key === 'streamers' ? (
                 <Streamers c={ctx} />
               ) : cur.key === 'subs' ? (
@@ -220,8 +221,9 @@ function Locked({ perm }: { perm: string }) {
 }
 
 // --- Summary ------------------------------------------------------------------------------------------------
-function Summary({ c }: { c: Ctx }) {
+function Summary({ c, toRequests }: { c: Ctx; toRequests: () => void }) {
   const { o } = c;
+  const leaving = waitingLeaves(o.counts);
   const a = o.agency;
   const sub = a.level > 1;
   const p = o.performance;
@@ -237,6 +239,14 @@ function Summary({ c }: { c: Ctx }) {
   const compact = c.acting && !!level;
   return (
     <View style={{ gap: space.xl }}>
+      {/* A streamer wants to leave and the time runs: red, above everything (owners, 2 Jan 2027). */}
+      {leaving > 0 && (
+        <Pressable onPress={toRequests} accessibilityRole="button" style={({ pressed }) => [st.leaving, pressed && { opacity: 0.85 }]}>
+          <Ionicons name="exit-outline" size={20} color="#fff" />
+          <Text style={st.leavingText}>{leaving} yayıncı ajansından ayrılmak istiyor. Cevap vermezsen süre dolunca ücretsiz ayrılır.</Text>
+          <Ionicons name="chevron-forward" size={18} color="#fff" />
+        </Pressable>
+      )}
       <DepthCard style={st.hero} tint={['#123B4A', '#0E2236']}>
         <View style={st.heroTop}>
           <View style={st.monogram}>
@@ -861,6 +871,7 @@ function Requests({ c }: { c: Ctx }) {
   const [modes, setModes] = useState<Record<number, 'free' | 'paid'>>({});
   const modeOf = (t: Transfer) => modes[t.id] ?? (t.fee > 0 ? 'paid' : 'free');
   const leaveRight = c.can('leaves.manage');
+  const leaving = waitingLeaves(c.o.counts) > 0;
   const leaves = useNet(c.name, () => (leaveRight ? agencyNet.agencyLeaves(c.id) : Promise.resolve([] as AgencyLeave[])), () => [] as AgencyLeave[], [c.id, leaveRight]);
   const reject = async (requestId: number) => {
     const r = await c.ask({ title: 'İsteği reddet', reasonLabel: 'Not (yayıncıya gösterilir)', min: 0, confirm: 'Reddet', danger: true, place: 'agency.request' });
@@ -870,8 +881,32 @@ function Requests({ c }: { c: Ctx }) {
     const r = await c.ask({ title: approve ? 'Transferi onayla' : 'Transferi reddet', reasonLabel: 'Not', min: approve ? 0 : 3, confirm: approve ? 'Onayla' : 'Reddet', danger: !approve, place: 'agency.transfer_decide' });
     if (r) await runAction(c.demo, () => agencyNet.approveTransfer(c.id, t.id, approve, approve && party.includes('from') && t.fee > 0 ? modeOf(t) : undefined, r.reason || undefined), approve ? 'Onayın kaydedildi.' : 'Talep reddedildi.', () => (trs.reload(), c.reload()));
   };
+  // One that waits for an answer comes first on the tab; otherwise it keeps its place after the joins.
+  const leaveList = leaveRight && (
+    <Section title="Ayrılma talepleri">
+      <NetState q={leaves}>
+        {(rows) => {
+          const open = rows.filter((l) => l.status === 'pending' || l.status === 'awaiting_payment');
+          const done = rows.filter((l) => l.status !== 'pending' && l.status !== 'awaiting_payment').slice(0, 10);
+          return (
+            <View style={{ gap: space.md }}>
+              {open.length === 0 ? <Empty icon="exit-outline" text="Açık ayrılma talebi yok." /> : open.map((l) => <LeaveItem key={l.id} c={c} l={l} reload={() => (leaves.reload(), c.reload())} />)}
+              {done.length > 0 && (
+                <ListGroup label="Sonuçlananlar">
+                  {done.map((l) => (
+                    <ListRow key={l.id} leading={<Mono name={l.streamer.name} />} title={l.streamer.name} subtitle={`${l.streamer.publicNo ? `ID ${l.streamer.publicNo} · ` : ''}${leaveEnd(l)} · ${fmtDate(l.decidedAt ?? l.paidAt ?? l.createdAt)}`} />
+                  ))}
+                </ListGroup>
+              )}
+            </View>
+          );
+        }}
+      </NetState>
+    </Section>
+  );
   return (
     <View style={{ gap: space.xl }}>
+      {leaving && leaveList}
       <NetState q={reqs}>
         {(rows) => {
           const open = rows.filter((r) => r.status === 'pending');
@@ -917,28 +952,7 @@ function Requests({ c }: { c: Ctx }) {
           );
         }}
       </NetState>
-      {leaveRight && (
-        <Section title="Ayrılma talepleri">
-          <NetState q={leaves}>
-            {(rows) => {
-              const open = rows.filter((l) => l.status === 'pending' || l.status === 'awaiting_payment');
-              const done = rows.filter((l) => l.status !== 'pending' && l.status !== 'awaiting_payment').slice(0, 10);
-              return (
-                <View style={{ gap: space.md }}>
-                  {open.length === 0 ? <Empty icon="exit-outline" text="Açık ayrılma talebi yok." /> : open.map((l) => <LeaveItem key={l.id} c={c} l={l} reload={() => (leaves.reload(), c.reload())} />)}
-                  {done.length > 0 && (
-                    <ListGroup label="Sonuçlananlar">
-                      {done.map((l) => (
-                        <ListRow key={l.id} leading={<Mono name={l.streamer.name} />} title={l.streamer.name} subtitle={`${l.streamer.publicNo ? `ID ${l.streamer.publicNo} · ` : ''}${leaveEnd(l)} · ${fmtDate(l.decidedAt ?? l.paidAt ?? l.createdAt)}`} />
-                      ))}
-                    </ListGroup>
-                  )}
-                </View>
-              );
-            }}
-          </NetState>
-        </Section>
-      )}
+      {!leaving && leaveList}
       <Section title="Transferler">
         <NetState q={trs}>
           {(rows) =>
@@ -1015,13 +1029,13 @@ function LeaveItem({ c, l, reload }: { c: Ctx; l: AgencyLeave; reload: () => voi
     ]);
   };
   return (
-    <Panel>
+    <Panel style={waiting ? undefined : st.leavingCard}>
       <View style={ns.rowBetween}>
         <View style={{ flex: 1 }}>
           <Text style={ns.title}>{l.streamer.name}</Text>
           <Text style={ns.dim}>{[l.streamer.publicNo ? `ID ${l.streamer.publicNo}` : null, fmtDate(l.createdAt)].filter(Boolean).join(' · ')}</Text>
         </View>
-        <Pill text={waiting ? 'Ödeme bekleniyor' : 'Cevabını bekliyor'} tone="money" icon={waiting ? 'diamond-outline' : 'time-outline'} />
+        <Pill text={waiting ? 'Ödeme bekleniyor' : 'Cevabını bekliyor'} tone={waiting ? 'money' : 'danger'} icon={waiting ? 'diamond-outline' : 'time-outline'} />
       </View>
       {!!l.note && <Text style={ns.dim}>Not: {l.note}</Text>}
       {waiting ? (
@@ -1167,6 +1181,10 @@ const st = tonedSheet({
   gaugeText: { color: 'rgba(255,255,255,0.55)', fontSize: 11, fontWeight: '600' },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   rowActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6, paddingHorizontal: 14, paddingBottom: 10 },
+  // Solid red, not the coral of semantic.danger: it has to be seen at once.
+  leaving: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: space.md, borderRadius: 14, backgroundColor: colors.red },
+  leavingText: { flex: 1, color: '#fff', fontSize: 13, lineHeight: 18, fontWeight: '700' },
+  leavingCard: { borderWidth: 1.5, borderColor: colors.red },
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: 14, borderWidth: 1 },
   upcoming: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: space.md, borderRadius: 12, backgroundColor: 'rgba(255,95,162,0.08)' },
   foot: { color: colors.textDim, fontSize: 12, lineHeight: 17 },

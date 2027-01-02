@@ -9,8 +9,8 @@
 //   POST /api/family/checkin                 → { checkedIn: true }
 //   POST /api/family/chest   { chest, ref }  → { user, replay, coins }
 //
-// Tasks give contribution points, never coins. A chest gives reward coins ('odul': only for the shop, never gifted,
-// exchanged or withdrawn), once per person and week whichever family they were in, when their family's week (gift
+// Tasks give contribution points, never coins. A chest gives normal coins ('gorev', spent
+// anywhere since 2 Jan 2027; before, only in the shop), once per person and week whichever family they were in, when their family's week (gift
 // coins of its members) reached it and they did something for the family this week. There is no weekly family bonus
 // (the owners, 29 Nov 2026): the overview's bonus is zero for the older apps that still show it.
 import { scoreSql } from './bond-life.mjs';
@@ -275,11 +275,11 @@ export const familyMoreRoutes = {
         [me.id, o.week.start, chest.id, mine.family_id, chest.coins, b.ref],
       );
       if (!r.rowCount) throw new HttpError(409, 'Bu sandığı bu hafta zaten açtın');
-      await creditCoins(c, me.id, [{ channel: 'odul', amount: chest.coins }], `Aile sandığı: ${chest.name}`, b.ref, null, { detail: { family: Number(mine.family_id), chest: chest.id } });
+      await creditCoins(c, me.id, [{ channel: 'gorev', amount: chest.coins }], `Aile sandığı: ${chest.name}`, b.ref, null, { detail: { family: Number(mine.family_id), chest: chest.id } });
     });
     // Two copies at once: the second waited for the first and is its replay.
     if (out.replay) return chestReplay(me.id, b.ref, out.user);
-    void bonusNotice({ target: me.id, ref: `chest:${o.week.start}:${chest.id}`, origin: `Aile sandığı (${chest.name})`, what: `${chest.coins.toLocaleString('tr-TR')} ödül jetonu`, data: { coins: chest.coins, chest: chest.id } });
+    void bonusNotice({ target: me.id, ref: `chest:${o.week.start}:${chest.id}`, origin: `Aile sandığı (${chest.name})`, what: `${chest.coins.toLocaleString('tr-TR')} jeton`, data: { coins: chest.coins, chest: chest.id } });
     return { ...out, coins: chest.coins };
   },
 };

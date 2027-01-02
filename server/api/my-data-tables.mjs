@@ -11,7 +11,7 @@ export const EXPORTED = [
   'family_messages', 'family_checkins', 'family_chest_claims', 'family_log', 'family_transfers', 'family_invite_links', 'family_reads', 'family_prefs', 'family_mutes', 'family_rooms', 'family_score_events', 'family_day_counts', 'family_day_peers', 'family_task_claims', 'family_challenges', 'family_member_owned', 'family_chest_opens', 'family_monument_seen', 'family_suspicions', 'bonds', 'relationship_members', 'relationship_prefs', 'agencies', 'agency_streamers',
   'agency_requests', 'agency_transfers', 'agency_leaves', 'agency_messages', 'profile_visits', 'reports', 'user_sanctions', 'sanction_appeals',
   'contact_refusals', 'team_notices', 'team_notice_seen', 'support_tickets', 'support_messages', 'data_exports',
-  'profile_extras', 'profile_photos', 'privacy_settings', 'user_nearby', 'user_install_source', 'notify_settings', 'call_history_cleared', 'room_mic_invites', 'room_polls',
+  'profile_extras', 'profile_photos', 'privacy_settings', 'user_nearby', 'user_install_source', 'shop_steps', 'first_topup_claims', 'notify_settings', 'call_history_cleared', 'room_mic_invites', 'room_polls',
   'room_poll_votes', 'room_follower_invites', 'room_follows', 'room_open_notices',
   'backpack_items', 'backpack_moves', 'referral_codes', 'referrals', 'room_decor',
   'events', 'event_reservations', 'event_participants', 'event_reminders_sent', 'event_reminder_optout',
@@ -25,6 +25,7 @@ export const EXPORTED = [
 /** Tables that point at an account but are not that person's to receive, with the reason. */
 export const NOT_EXPORTED = {
   user_passwords: 'the sign-in password, kept only as a hash: a secret of the account, never written into a file (whether one is set shows in Ayarlar)',
+  phone_logins: 'a number the management named as a way in, until a code proves it; the proved number is in the copy (users.phone)',
   admin_permissions: 'staff access settings',
   banners: 'the management’s banners; only which staff member made, changed or removed one',
   intro_screens: 'the management’s full-screen start posters; only which staff member made, changed or removed one',
@@ -63,6 +64,7 @@ export const NOT_EXPORTED = {
   staff_assignments: 'staff roles in agencies, set by staff',
   live_settings: 'platform settings, set by staff',
   level_settings: 'platform settings, set by staff (Seviye ayarları: which staff member saved them)',
+  room_level_changes: 'platform settings, set by staff (Oda seviyeleri: who changed what each room level gives)',
   rank_items: 'platform settings, set by staff (Kademe eşyaları: which staff member linked a Mağaza item to a Rütbe tier)',
   rank_room_welcome_seen: 'when a room’s Rütbe karşılama mesajı last showed to someone (its repeat limit), nothing they wrote or chose',
   rank_privilege_versions: 'platform settings, set by staff (Rütbe ayrıcalık matrisi: which staff member saved each version)',

@@ -57,6 +57,7 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/gifts',
   'POST /api/admin/gifts',
   'POST /api/admin/gifts/update',
+  'POST /api/admin/gifts/opening',
   'POST /api/admin/gifts/reset',
   'POST /api/admin/gifts/delete',
   'POST /api/admin/gifts/order',
@@ -87,6 +88,12 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/levels/save',
   'POST /api/admin/levels/reset',
   'GET /api/admin/levels/drops',
+  // Oda seviyeleri (room-levels-admin.mjs): everything each room level gives on one screen, its preview, history and undo.
+  'GET /api/admin/room-levels',
+  'POST /api/admin/room-levels/preview',
+  'POST /api/admin/room-levels/save',
+  'GET /api/admin/room-levels/history',
+  'POST /api/admin/room-levels/undo',
   // Rütbe ayrıcalıkları (rank-privileges-admin.mjs): the matrix, its versions, one person's Rütbe and a suspension.
   'GET /api/admin/ranks/privileges',
   'POST /api/admin/ranks/privileges/save',
@@ -229,10 +236,14 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/ads/cohort',
   // The same page (install-source.mjs): what those who came from an ad, an invite or Google Play itself spent, in sums.
   'GET /api/admin/ads/sources',
+  // The same page (ad-buyers.mjs): the first payments of each source's people in their first 24 hours and 7 days, in sums.
+  'GET /api/admin/ads/first-buyers',
   // The same page and Ana panel's Google Ads box (google-ads.mjs): the ad account's cost and results, read only.
   'GET /api/admin/ads/google',
   // Ana panel › Ücretsiz verilen coin (free-coins.mjs): the coins given without a payment, by source, and their worth.
   'GET /api/admin/economy/free-coins',
+  // Ana panel › Çarşı kazancı (shop-earnings.mjs): the coins Çarşı took since the opening, by item and kind.
+  'GET /api/admin/shop/earnings',
   // Jeton Ekonomisi ve Satış Tahmini (coin-economy.mjs): coins day by day, who buys when, and the sales expected next.
   'GET /api/admin/economy/analysis',
   // Ana panel › Didit maliyeti (didit-cost.mjs): the verification sessions' cost to date, by month and by account.
@@ -253,6 +264,8 @@ export const PANEL_ROUTES = new Set([
   'GET /api/admin/users/gender',
   'POST /api/admin/users/gender',
   'POST /api/admin/users/name',
+  // Telefonla giriş tanımla (admin.mjs, phone-login.mjs): a number that signs in to the account; Süper yönetici only.
+  'POST /api/admin/users/phone-login',
   // Profil izleri (profile-marks.mjs): a person's marks, and taking the ones showing off (an offensive one, a complaint).
   'GET /api/admin/marks',
   'POST /api/admin/marks/clear',
@@ -340,6 +353,13 @@ export const PANEL_ROUTES = new Set([
   'POST /api/admin/agency/room/create',
   'GET /api/admin/agency/assistant-removals',
   'POST /api/admin/agency/assistant-removals/resolve',
+  // Asistanlar (agency-assistants-admin.mjs): every agency's assistants; staff name, end one and correct a share.
+  'GET /api/admin/agency/assistants',
+  'GET /api/admin/agency/assistants/detail',
+  'GET /api/admin/agency/assistants/check',
+  'POST /api/admin/agency/assistants/add',
+  'POST /api/admin/agency/assistants/remove',
+  'POST /api/admin/agency/assistants/share',
   'GET /api/admin/banners',
   'POST /api/admin/banners',
   'POST /api/admin/banners/toggle',

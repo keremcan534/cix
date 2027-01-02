@@ -13,10 +13,15 @@
 /** What a gift does to a profile: 'leave' a mark of `kind` (for `minutes`, `hours` from a server before minutes), or 'clean' it. */
 export type GiftMark = { role: 'leave' | 'clean'; kind: string; hours?: number; minutes?: number };
 /** A mark on someone's photo: its kind, the gift that left it (its badge), until when (ms), on my own profile who. */
-export type ProfileMark = { kind: string; gift: string; emoji: string; until: number; from?: { id: string; name: string } | null };
-/** A gift packet's (or a send's answer's) `mark`: what that gift just did (`minutes`: how long it shows from now). */
+export type ProfileMark = { kind: string; gift: string; emoji: string; until: number; from?: { id: string; name: string } | null; /** The short mark (MarkNews 'brief'): only on this phone, gone in seconds. */ brief?: true };
+/**
+ * A gift packet's (or a send's answer's) `mark`: what that gift just did (`minutes`: how long it shows from now).
+ * 'brief' (owners, 2 Jan 2027): a mark on someone who takes marks only from the people they follow, and doesn't follow its
+ * sender: it shows `seconds` from when it lands, on the phones alone (the server keeps none).
+ */
 export type MarkNews = {
-  role: 'leave' | 'clean';
+  role: 'leave' | 'clean' | 'brief';
+  seconds?: number;
   kind: string;
   gift: string;
   emoji: string;
@@ -49,6 +54,7 @@ const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object'
 const emojiOf = (x: unknown, fallback: string) => (typeof x === 'string' && x.trim() && x.length <= 16 ? x.trim() : fallback);
 const hoursOf = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 168 ? x : undefined);
 const minutesOf = (x: unknown, min = 5) => (typeof x === 'number' && Number.isInteger(x) && x >= min && x <= 10_080 ? x : undefined);
+const secondsOf = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 600 ? x : undefined);
 const timeOf = (x: unknown) => {
   const t = typeof x === 'string' ? Date.parse(x) : typeof x === 'number' ? x : NaN;
   return Number.isFinite(t) && t > 0 ? t : null;
@@ -82,7 +88,7 @@ export function parseMarkKinds(x: unknown): Record<string, MarkKind> {
  * Profil izleri as the catalog says: on or off, the hours, each gift's rule, and (marks=2) the kinds. Null from a
  * server before them (no marks there).
  */
-export type MarkRules = { on: boolean; hours: number; gifts: Record<string, GiftMark>; kinds: Record<string, MarkKind> };
+export type MarkRules = { on: boolean; hours: number; gifts: Record<string, GiftMark>; kinds: Record<string, MarkKind>; /** The short mark's seconds, from a server that has it. */ brief?: number };
 /**
  * The catalog's `marks` ({ on, hours, kinds? }) with the rules on its gift list (`list`: entries with `id` and
  * `mark`), or a saved copy's (`gifts` kept on it). Null when the server said nothing (an older one: no marks there).
@@ -98,7 +104,8 @@ export function parseMarkRules(raw: unknown, list?: unknown): MarkRules | null {
     const rule = typeof id === 'string' && GIFT_ID.test(id) ? parseGiftMark(mark) : null;
     if (rule && !Object.hasOwn(gifts, id as string)) gifts[id as string] = rule;
   }
-  return { on: m.on, hours, gifts, kinds: parseMarkKinds(m.kinds) };
+  const brief = secondsOf(m.brief);
+  return { on: m.on, hours, gifts, kinds: parseMarkKinds(m.kinds), ...(brief ? { brief } : {}) };
 }
 
 /** How long a mark `rule` leaves stays, in minutes: the gift's, else its kind's, else the Canlı ayar's (`rules`). */
@@ -126,9 +133,13 @@ export function parseMarks(x: unknown): ProfileMark[] {
 /** A gift packet's `mark` (server/api/gifts.mjs announceGift) or a send's answer's; null for none or malformed. */
 export function parseMarkNews(x: unknown): MarkNews | null {
   const m = obj(x);
-  if ((m.role !== 'leave' && m.role !== 'clean') || typeof m.kind !== 'string' || !KIND.test(m.kind) || typeof m.gift !== 'string' || !GIFT_ID.test(m.gift)) return null;
-  const base = { role: m.role, kind: m.kind, gift: m.gift, emoji: emojiOf(m.emoji, m.role === 'leave' ? '💩' : '💧') } as const;
+  if ((m.role !== 'leave' && m.role !== 'clean' && m.role !== 'brief') || typeof m.kind !== 'string' || !KIND.test(m.kind) || typeof m.gift !== 'string' || !GIFT_ID.test(m.gift)) return null;
+  const base = { role: m.role, kind: m.kind, gift: m.gift, emoji: emojiOf(m.emoji, m.role === 'clean' ? '💧' : '💩') } as const;
   if (m.role === 'clean') return base;
+  if (m.role === 'brief') {
+    const seconds = secondsOf(m.seconds);
+    return seconds ? { ...base, seconds } : null;
+  }
   const until = timeOf(m.until);
   if (until === null) return null;
   const minutes = minutesOf(m.minutes, 1);
@@ -166,7 +177,7 @@ export function activeMark(marks: readonly ProfileMark[] | undefined, now = Date
 export function marksAfter(marks: readonly ProfileMark[], news: MarkNews): ProfileMark[] {
   const rest = marks.filter((m) => m.kind !== news.kind);
   if (news.role === 'clean' || news.until === undefined) return rest;
-  return [...rest, { kind: news.kind, gift: news.gift, emoji: news.emoji, until: news.until }];
+  return [...rest, { kind: news.kind, gift: news.gift, emoji: news.emoji, until: news.until, ...(news.role === 'brief' ? { brief: true as const } : {}) }];
 }
 
 /** "24 saat", "90 dakika" → "1 saat 30 dakika", "2 gün": a mark's time (server/api/profile-mark-rules.mjs durationText). */
@@ -212,6 +223,10 @@ export type MarkWords = { lead: boolean; gift: string; clean: string | null };
  */
 export function markLine(news: MarkNews, fromName: string, to: 'me' | string, toName: string, words?: MarkWords): string | null {
   const head = words?.lead ? '' : `${news.emoji} `;
+  if (news.role === 'brief') {
+    const gift = words?.gift ?? news.emoji;
+    return to === 'me' ? `${fromName} sana ${gift} attı; iz ${news.seconds} saniye kalır` : `${head}${toName}: profilinde ${news.seconds} saniye iz kalır`;
+  }
   if (news.role === 'leave') {
     const minutes = newsMinutes(news);
     const gift = words?.gift ?? news.emoji;
@@ -228,6 +243,7 @@ export function markLine(news: MarkNews, fromName: string, to: 'me' | string, to
  * `word`: how it names the gift that left it (giftWord: its name when it has a picture).
  */
 export function ownMarkNote(mark: ProfileMark, clean: string | null, now = Date.now(), word: string = mark.emoji): string {
+  if (mark.brief) return `Profilindeki ${word} izi birkaç saniye içinde gider.`;
   const who = mark.from?.name ? `${mark.from.name} bıraktı. ` : '';
   return `${who}Profilindeki ${word} izi ${leftText(mark.until, now)} sonra gider${clean ? ` ya da biri ${clean} gönderince temizlenir` : ''}.`;
 }
@@ -283,10 +299,26 @@ export function refusalLine(gift: { name: string }, refusing: readonly string[],
 export const keepingMarks = (rule: GiftMark | null, targets: readonly string[], marksOf: (id: string) => readonly ProfileMark[], now: number) =>
   rule?.role === 'leave'
     ? targets.filter((id) => {
-        const showing = marksOf(id).filter((m) => m.until > now);
+        const showing = marksOf(id).filter((m) => m.until > now && !m.brief);
         return showing.length > 0 && !showing.some((m) => m.kind === rule.kind);
       })
     : [];
+
+/**
+ * Among the people a gift that leaves a mark goes to: on whom it shows only the short mark (`brief(id)`: they take marks
+ * only from the people they follow, and not me). One whose photo already shows a mark keeps that one: any kind (`kept`).
+ */
+export function briefMarks(rule: GiftMark | null, targets: readonly string[], brief: (id: string) => boolean, marksOf: (id: string) => readonly ProfileMark[], now: number): { brief: string[]; kept: string[] } {
+  const short = rule?.role === 'leave' ? targets.filter(brief) : [];
+  const shows = (id: string) => marksOf(id).some((m) => m.until > now && !m.brief);
+  return { brief: short.filter((id) => !shows(id)), kept: short.filter(shows) };
+}
+/** The sheet's line for them: the gift goes, the mark goes by itself after `seconds` (never a nudge). */
+export function briefLine(brief: readonly string[], seconds: number, nameOf: (id: string) => string, all: number): string {
+  if (brief.length === 1 && all === 1) return `${nameOf(brief[0])} seni takip etmiyor; iz ${seconds} saniye kalır, sonra gider.`;
+  if (brief.length === all) return `Seçtiğin kişiler seni takip etmiyor; iz ${seconds} saniye kalır, sonra gider.`;
+  return `${brief.length} kişi seni takip etmiyor; onlarda iz ${seconds} saniye kalır, sonra gider.`;
+}
 
 /** The sheet's line when some of the people it goes to already show another mark (it still goes; never a nudge). */
 export function keptLine(gift: { name: string }, kept: readonly string[], nameOf: (id: string) => string, all: number): string {

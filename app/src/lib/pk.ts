@@ -789,10 +789,11 @@ export const PK_TEXT = 12;
  * The points pill under a seat `slot` px wide. It is as wide as the seat allows (up to 72 px) and keeps that width: a
  * growing score never widens it, never pushes the seats apart and never gets cut. The number is always the short form
  * (61.9k, 1.25m) in PK_TEXT: as many decimals as fit, else none. The gift icon comes only where five characters
- * (61.9k) still fit beside it. A narrow pill keeps less side padding, so even the narrowest seat holds four (169k).
+ * (61.9k) still fit beside it. A narrow pill keeps less side padding, so even the narrowest seat holds four (169k); eight
+ * across on a 320 px phone (37 px) it takes the seat's whole width.
  */
 export function pkPillBox(slot: number): PkPillBox {
-  const width = Math.max(30, Math.min(72, Math.floor(slot) - 4));
+  const width = Math.max(30, Math.min(72, slot < 40 ? Math.min(Math.floor(slot), 36) : Math.floor(slot) - 4));
   const size = PK_TEXT;
   const pad = width >= 60 ? 5 : width >= 44 ? 3 : 1;
   const per = CHAR_EM * size;

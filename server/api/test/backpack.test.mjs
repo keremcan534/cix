@@ -73,7 +73,7 @@ describe('Çantam', () => {
     const r = await ok(claim(a), 'ödül');
     assert.equal(r.replay, false);
     assert.deepEqual(r.backpack, { giftId: 'g2', count: 1 });
-    assert.equal(r.user.coins, 25, 'ödül jetonu yine verilir');
+    assert.equal(r.user.coins, 25, 'görevin jetonu yine verilir');
     const again = await ok(claim(a), 'tekrar');
     assert.equal(again.replay, true);
     assert.equal(again.backpack, null);

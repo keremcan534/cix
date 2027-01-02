@@ -108,7 +108,7 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
   "Odadan çıkar"la değiştiremez: "Odadan çıkarılamadı · Bu kişinin yasağını senden yetkili biri koydu; yalnızca o ya da
   oda sahibi değiştirebilir". Önceden 1 dakikalık çıkarmayla kara listeyi kendi yasağına çevirip kaldırabiliyordu.
 - **Yetkili kontenjanı (15 Aralık 2026, sahiplerin kararı):** odanın toplam yetkilisi oda sahibi ve 1 Süper Yönetici dahil
-  Lv.1 3, Lv.2 4 … Lv.14 16, Lv.15 20; her odada en çok 1 Süper Yönetici. Sunucu uygular (eski APK'da da); yeni APK
+  Lv.1 3, Lv.2 4 … Lv.14 16, Lv.15 20; her odada en çok 1 Süper Yönetici (1 Ocak 2027: ikisi de seviye seviye panelden değişir, `docs/SEVIYE_AYARLARI.md`). Sunucu uygular (eski APK'da da); yeni APK
   sayıları "sen dahil" gösterir, odada Süper Yönetici varken ikincisini yapma düğmesi nedenini söyler. Fazla Süper
   Yöneticiler göçle Yönetici oldu (en önce atanan kaldı); fazla yöneticiler çıkarılmadı, oda sınırın altına inene kadar
   yeni yönetici alınmaz.
@@ -179,7 +179,7 @@ Son güncelleme: preview-96 sonrası (Küçült, çanta yağmuru, @bahset düzel
 ## Paket 3'te düzelenler (Aile)
 
 - **Günlük görevler:** Sunucu, üyelerin gerçekten yaptıklarından sayıyor. Yoklama günde bir.
-- **Haftalık sandıklar:** Ailenin haftası yetince açılıyor. Ödül jetonu veriyor (sadece mağazada harcanır). Kişi başı haftada bir.
+- **Haftalık sandıklar:** Ailenin haftası yetince açılıyor. Normal jeton veriyor (2 Ocak 2027'den beri hediyede de harcanır). Kişi başı haftada bir.
 - **Aile sohbetinde hediye:** Sadece aileden birine gidiyor, sohbette görünüyor. Gelir'de ayrı satır.
 - **Ailem ekranı:**
   - bu hafta, sıra, aktif üye, öne çıkanlar
@@ -559,7 +559,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 | 40 | @bahset | Yarım | Bahsetmeli mesaj iletişim filtresine takılıyordu. Düzeltmesi PR #87'de, sonraki APK'da gelir. Güncelleme 7 (yeni APK): görülmeden geçen bahsetme için sohbetin üstünde "Senden bahsedildi" düğmesi, dokununca o mesaja gider; telefonda denenmeli |
 | 41–42 | Kişi kartı | Çalışıyor | Güncelleme 7 (yeni APK): tasarımdaki gibi; profil ID'si (dokununca kopyalanır) ve ülkesi, Cömertlik ve Yankı seviyesi (VIP'nin gizlediği gizli kalır), VIP seviyesi, madalyaları (dokununca profilin Onur sekmesi). Eski APK eski kartı gösterir. Sonraki güncelleme: adının yanındaki kutuda kişinin giriş efekti döner (odaya girince ne görünüyorsa: videosu telefonda varsa video, yoksa küçük çizili bant; yalnız VIP'de VIP bandı; Hareketi azalt'ta duran bant, Düşük veri'de video yok; kart video indirmez), hiçbir şey takmayanda kutu yok; dar telefonda kutu daralır; telefonda denenmeli. **22 Kasım (yeni APK):** sahiplerin net tasarımına göre yeniden dizildi: fotoğraf, ad, altında ID ve ülke, yanında giriş kutusu; tek sıra rozet (yaş, Yankı, Cömertlik, VIP, kalp); ajans ve Aile; üç duvar; Bahset · Takip · Mesaj · Hediye; Profili gör · Yönet · Şikâyet et. Kart kodla çizilen mor neon kart; VIP 1–10'un süsü tam haliyle üst kenara oturur. İlgi alanları, takipçi, madalyalar ve mikrofon/rol satırı karttan kalktı (profilde duruyor); kart artık sunucudan madalya istemez. Eski APK eski kartı gösterir |
 | 43–44 | DJ yetkisi | Çalışıyor | **24 Kasım (yeni APK):** DJ modu: oda sahibi ve DJ'ler mikser ya da DJ kontrolcüsünü (USB-OTG ses kartı, kablo) bağlayıp mikrofondan müzik kalitesinde, işlemesiz canlı yayın yapar; giriş seçilir, odada "Canlı DJ" şeridi. Telefonda (USB ses kartıyla) denenmeli. [`DJ_MODU.md`](DJ_MODU.md) |
-| 43–44 | Telefon sesi | Yazıldı, telefonda denenmedi | **26 Aralık (yeni AAB):** oda sahibi, yöneticiler ve DJ'ler telefonda (YouTube, Spotify…) çalanı mikrofonundan odaya verir; Android 10 ve üstü, her seferinde Android'in izniyle. iPhone'da yok. [`TELEFON_SESI.md`](TELEFON_SESI.md) |
+| 43–44 | Telefon sesi | Yazıldı, telefonda denenmedi | **26 Aralık (yeni AAB):** oda sahibi, yöneticiler ve DJ'ler telefonda (YouTube, Spotify…) çalanı mikrofonundan odaya verir; Android 10 ve üstü, her seferinde Android'in izniyle. **1 Ocak (yeni IPA):** iPhone'da da aynı düğme, iOS 27.2 ve üstü; gerçek iPhone'da denenmedi. [`TELEFON_SESI.md`](TELEFON_SESI.md) |
 | 45 | Telefondan müzik çalma | Telefonda denenmeli | Depo (R2) kuruldu, şarkı yükleme açık · **15 Aralık:** oda boşalıp yeniden açılınca oda sahibinin eklediği parçalar çalma listesinde kalır (önceden liste her seferinde boşalıyordu; yönetici ve DJ'lerin ekledikleri yine temizlenir, kütüphaneler hep kalıcıydı). **Yeni APK:** müzik çubuğu odanın üstünde yüzer (koltuklar kaymaz), sürüklenir, köşedeki düğmeyle küçük hap olur (oynat/durdur, ×) ve kulaklık düğmesiyle uygulama arka plandayken de çalar (varsayılan kapalı; yalnız müzik, oda sesi değişmez). |
 | 46 | "Benzer" yerine "Ana Sayfa" | Çalışıyor | Alt menüde de "Ana Sayfa" |
 | 47 | Cinsiyet filtresi kalksın | Çalışıyor | |
@@ -631,7 +631,7 @@ Güncelleme 7'de geldi; 20 Kasım'da "Muzip hediyeler" ile değişti (aşağıda
 - **Geri al:** Kendi mesajına basılı tutup gönderdikten sonraki 2 dakika içinde "Geri al" denebilir. Bu, yazı ve ücretsiz fotoğraf için geçerli; iki tarafta da "Bu mesaj geri alındı" görünür. Mesaj moderasyon için sunucuda saklanır.
   - Ücreti ödenmiş mesaj geri alınamaz. Bunlar: erkeğin yayıncıya attığı ücretli mesaj, yayıncının bu mesaja kazanç getiren cevabı ve açılmış ücretli fotoğraf.
   - Eski APK, mesajı geri alınmadan önce almışsa mesajı görmeye devam eder. Telefona gelen bildirim de geri alınamaz.
-- **Ücretli fotoğraf:** Onaylı yayıncı, kendisine ödeme yapan kişiye fotoğraf butonundan "Ücretli gönder · 120 jeton" ile fotoğraf atar.
+- **Ücretli fotoğraf:** Onaylı yayıncı, kendisine ödeme yapan kişiye fotoğraf butonundan "Özel fotoğraf gönder · 120 elmas kazan" (2 Ocak 2027'ye kadarki sürümlerde "Ücretli gönder · 120 jeton") ile fotoğraf atar.
   - Karşı taraf kilitli bir kart görür: fiyat, geri sayım ve "Aç" butonu. Açarsa 120 jeton düşer ve yayıncıya 120 elmas geçer (ücretli mesaj gibi, ajans payı dahil).
   - 2 dakika içinde açılmazsa alıcıda silinir. Yayıncı kendi tarafında "Açılmadı, silindi" görür.
   - Fiyat Canlı ayarlar › Birebir ve eşleşme › Ücretli fotoğraf'tan değişir; 0 yapılırsa özellik kapanır. Kalp seviyesi şartı yoktur, çünkü açıp açmamak alıcının seçimidir.
@@ -876,19 +876,21 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
   [`YUKLEME_KAYNAGI.md`](YUKLEME_KAYNAGI.md)
 - Google Play'den gerçek yüklemeyle denenmedi.
 
-## Google Play puan penceresi (27 Aralık 2026, yeni AAB)
+## Google Play değerlendirme penceresi (2 Ocak 2027, yeni AAB)
 
-- Google Play'in kendi yıldız verme penceresi uygulamanın içinde açılır. Ne zaman: uygulamayı en az 3 ayrı gün açmış biri,
-  en az 5 dakika kaldığı odadan kendi isteğiyle çıkıp ana sekmelerden birine dönünce, 2,5 saniye sonra. Telefon başına bir kez.
+- "Similar Club'ı Google Play'de değerlendir" adlı kendi penceremiz, iki düğmeyle: **Değerlendir** Play'deki sayfamızı açar
+  ve o telefonda bir daha sorulmaz; **Daha sonra** (geri tuşu, dışına dokunmak ve uygulamayı kapatmak da) 7 gün sonraki ilk
+  uygun çıkışta yeniden sorar. 27 Aralık'ta gelen Google'ın kendi penceresinin yerini aldı; onu gören de yeniden sorulur.
+- Ne zaman: uygulamayı en az 3 ayrı gün açmış biri, en az 5 dakika kaldığı odadan kendi isteğiyle çıkıp ana sekmelerden
+  birine dönünce, 2,5 saniye sonra.
 - Açılmaz: odadan çıkarılana, oda kapanınca, başka odaya geçene, aramadayken, sohbetin, cüzdanın ya da bir formun üstünde.
-- İnternet yoksa ya da Google pencereyi açamazsa hak yanmaz, sonraki uygun çıkışta yeniden denenir.
-- Pencereyi gösterip göstermemeye Google karar verir (kendi sınırı var) ve kimin ne verdiğini uygulamaya söylemez. Bu
-  yüzden panelde sayısı yoktur; puanlar Play Console › Puanlar ve yorumlar'da görünür. Google'ın kuralı gereği öncesinde
-  soru sorulmaz, "puan ver" düğmesi bu pencereyi açmaz, karşılığında ödül verilmez.
-- Yalnız Google Play sürümünde; iPhone'da ve önizleme APK'sında yok. Sunucuda ve panelde değişiklik yok, telefonda
-  tutulan tek şey açılan ilk 3 gün ve sorulduğu an.
-- Kural `app/src/lib/play-review-core.ts`, testi `app/tests/play-review.test.ts`. Telefonda denenmedi: pencere yalnız Google
-  Play'den kurulan sürümde açılır.
+  Açıkken gelen arama pencerenin üstüne çıkar.
+- **Ödül yok:** Google Play değerlendirme karşılığında ödül vermeyi yasaklar ve kimin oy verdiğini söylemez. Bu yüzden
+  "oy verene kadar" değil "Değerlendir'e basana kadar" sorulur, panelde sayısı yoktur; puanlar Play Console › Puanlar ve
+  yorumlar'da görünür.
+- Yalnız Google Play sürümünde; iPhone'da, önizleme ve Huawei APK'sında yok. Sunucuda ve panelde değişiklik yok.
+- Kural `app/src/lib/play-review-core.ts`, pencere `app/src/components/play-review.tsx`, testi
+  `app/tests/play-review.test.ts`. Gerçek telefonda denenmedi.
 
 ## Fotoğraf düğmelerinde kamera (30 Aralık 2026, yeni AAB + IPA)
 
@@ -924,3 +926,30 @@ Sahiplerin isteğiyle Ayarlar'dan şunlar kalktı:
 - Jeton gelince "Jetonun hazır" açılır; "Haber ver" yayıncıya ücretsiz "Şimdi müsaitim, arayabilirsin" gönderir (arama
   başına bir kez, 24 saat içinde). Yayıncı isterse yeniden arar. Ayrıntı: [`ARAMA_JETON.md`](ARAMA_JETON.md).
 - **Telefonda denenmeli**: gerçek satın alma, bildirim ve iPhone denenmedi.
+
+## Odada büyük kameralar (1 Ocak 2027, yeni AAB + IPA)
+
+- Kameralı düzenlerde görüntüler kenardan kenara, mikrofonlar küçük; çerçeveli küçük profil resmi kalktı, yalnız ad (PK ya da
+  Cilveli Mod açıkken puan) kaldı. Takım PK'da kameralar artık ekranda kalır.
+- Yeni düğmeler: "Görüntüyü büyüt" (izleyen için), "Kamerayı çevir" (kendi görüntünde), Güzellik ve filtre › **Yakınlaştır**.
+- Ayrıntı: [`ODA_MODLARI.md`](ODA_MODLARI.md), [`GUZELLIK.md`](GUZELLIK.md).
+- **Telefonda denenmeli** (hiçbiri gerçek telefonda denenmedi):
+  - Android ve iPhone'da yakınlaştırma; filtre kapalı ve açık, ön ve arka kamera.
+  - Kamerayı çevirince ses kesiliyor mu, öteki telefonda görüntü donuyor mu? Hızlı hızlı çevir, çevirirken kapat.
+  - Büyütünce görüntü birkaç saniyede netleşiyor mu? Küçültünce ötekiler geri geliyor mu?
+  - 4, 7 ve 12 kamerada ısınma ve veri; eski sürümlü telefon odayı görüyor mu?
+  - Takım PK, hediye uçuşu, tepki, masa oyunu açıkken sahne.
+
+## Oda kamerası arka planda açık kalır (1 Ocak 2027, yeni AAB + IPA)
+
+- Kamera açıkken uygulamadan çıkınca, WhatsApp sesli aramasında ve normal aramada görüntü kapanmaz. Arama yokken ekran
+  kilitlenince kapanır, kilit açılınca gelir. Kapalı kamera kendiliğinden açılmaz.
+- Bildirimde "Kameran açık, oda seni görüyor" ve **Kamerayı kapat** düğmesi. Kural, Play beyanı:
+  [`KAMERA_ARKA_PLAN.md`](KAMERA_ARKA_PLAN.md).
+- iPhone'da (iOS 18 ve üstü) görüntün küçük yüzen pencerede kalır; pencere kapatılırsa kamera odaya dönünceye kadar kapanır.
+  Deneme listesi: [`KAMERA_ARKA_PLAN_IPHONE.md`](KAMERA_ARKA_PLAN_IPHONE.md).
+- **Telefonda denenmeli** (gerçek telefonda denenmedi):
+  - Gerçek WhatsApp sesli ve görüntülü araması, normal arama; telefon kulaktayken görüntü.
+  - Samsung ve Xiaomi'de 15 dakika arka planda; ısınma ve pil.
+  - Ekran kilidi, parmak izi ve yüzle açma; bildirim düğmesi kilit ekranında.
+  - Güzellik, filtre ve yakınlaştırma açıkken arka plan; ön ve arka kamera.

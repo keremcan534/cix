@@ -104,8 +104,8 @@ describe('Kişi kartı', () => {
     const w = wealthDoc.levels[3];
     assert.deepEqual([c.levels.wealth.level, c.levels.wealth.points, c.levels.wealth.next.need], [w.level, w.points + 7, wealthDoc.levels[4].points - w.points - 7]);
     assert.ok(c.levels.wealth.group, 'Cömertlik grubunun adı');
-    // Oda: Lv.3 by the live room levels; the ban closed it.
-    assert.deepEqual([c.room.level, c.room.open, c.room.title, c.room.code], [3, false, 'Kartın odası', c.user.publicNo]);
+    // Oda: Lv.3 by the live room levels; the timed ban only rests it (sanctions.mjs takeEffect), not closed for good.
+    assert.deepEqual([c.room.level, c.room.open, c.room.title, c.room.code], [3, true, 'Kartın odası', c.user.publicNo]);
     assert.equal(c.room.next.need, roomDoc.levels[3].points - roomDoc.levels[2].points - 3);
     assert.equal(c.ties.family.name.startsWith('Kart Ailesi'), true);
     assert.equal(c.ties.family.rankName, 'Aile Üyesi');

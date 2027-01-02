@@ -250,6 +250,50 @@ describe('Yenileme, iade ve bitiş', () => {
     assert.equal(resend.until, null);
     stores.voided.length = 0;
   });
+
+  test('iade edilen abonelik İade edenler’de: süresi, tutarı, kişi; arandı diye işaretlenir; deneme alımı girmez', async () => {
+    const admin = await h.account('Abonelik İade Yöneticisi', 'admin');
+    const a = await signUp('Haftalık İade');
+    const b = await signUp('Deneme İadesi');
+    const token = googleSub(a, 'vip_7d', { expiry: Date.now() + 7 * DAY });
+    await ok(googleBuy(a, 'vip_7d', token));
+    await ok(testBuy(b));
+    await q("UPDATE vip_subscriptions SET state = 'revoked', refunded_at = now() WHERE user_id = $1", [b.user.id]);
+    const refunds = () => ok(call('GET', '/api/admin/purchases/refunds', null, admin.session), 'iadeler');
+    const before = await refunds();
+    stores.voided.push({ orderId: `GPA.${token.slice(0, 20)}`, purchaseToken: token, voidedTimeMillis: String(Date.now()), voidedReason: 7 });
+    assert.equal((await ok(call('POST', '/api/admin/purchases/voided-sync', null, admin.session))).subscriptionsEnded, 1);
+    stores.voided.length = 0;
+
+    const list = await refunds();
+    assert.equal(list.open, before.open + 1, 'aranmadı sayısına girer');
+    const [sub] = await q('SELECT id FROM vip_subscriptions WHERE store_ref = $1', [token]);
+    const mine = (l) => l.refunds.find((x) => x.type === 'subscription' && x.id === Number(sub.id));
+    const row = mine(list);
+    const no = String((await q('SELECT public_no FROM users WHERE id = $1', [a.user.id]))[0].public_no);
+    assert.deepEqual([row.kind, row.days, row.priceTl, row.platform, row.user.publicNo, row.user.name, row.contacted], ['chargeback', 7, 155, 'android', no, 'Haftalık İade', null]);
+    assert.deepEqual([row.coins, row.coinsBack, row.unrecoveredDiamonds, row.keptBy], [0, 0, 0, []]);
+    near(row.refundedAt, Date.now());
+    assert.ok(list.refunds.every((x, i, all) => !i || Date.parse(all[i - 1].refundedAt) >= Date.parse(x.refundedAt)), 'en yeni üstte');
+    assert.ok(!list.refunds.some((x) => x.user.name === 'Deneme İadesi'), 'para ödenmeyen alım iade sayılmaz');
+    const alarm = async () => (await ok(call('GET', '/api/admin/alerts', null, admin.session))).warnings.find((w) => w.code === 'refund_contact_open')?.value ?? 0;
+    assert.equal(await alarm(), list.open);
+
+    const contact = (body, u = admin) => call('POST', '/api/admin/purchases/refund-contact', body, u.session);
+    assert.equal((await contact({ subscription: row.id, note: '' }))[0], 400);
+    assert.equal((await contact({ subscription: row.id, purchase: row.id, note: 'x' }))[0], 400, 'ikisi birden olmaz');
+    assert.equal((await contact({ subscription: row.id, note: 'x' }, a))[0], 403);
+    assert.equal((await contact({ subscription: 999999999, note: 'x' }))[0], 404);
+    const live = googleSub(b, 'vip_30d');
+    await ok(googleBuy(b, 'vip_30d', live));
+    const [running] = await q('SELECT id FROM vip_subscriptions WHERE store_ref = $1', [live]);
+    assert.equal((await contact({ subscription: Number(running.id), note: 'x' }))[0], 409, 'iade edilmemiş');
+    await ok(contact({ subscription: row.id, note: 'Arandı' }));
+    const after = await refunds();
+    assert.equal(mine(after).contacted.note, 'Arandı');
+    assert.equal(after.open, list.open - 1);
+    assert.equal(await alarm(), after.open);
+  });
 });
 
 describe('App Store aboneliği', () => {
@@ -283,6 +327,41 @@ describe('App Store aboneliği', () => {
     stores.apple.prod.set('500000007', { productId: 'vip_7d', originalTransactionId: '500000007', expiresDate: Date.now() + DAY, appAccountToken: a.user.id });
     assert.equal((await appleBuy(b, 'vip_7d', '500000007'))[0], 403);
     assert.equal((await me(b)).vipSubUntil, null);
+  });
+
+  // 2 Jan 2027: a TestFlight iPhone sends every unfinished renewal at each start, ten at once. Apple's production address
+  // answered 401 (no App Store release yet), each one became a 503 and the server's error warning stayed on.
+  test('ilk App Store sürümünden önce (Apple üretimde 401): deneme abonelikleri 402, sunucu hatası sayılmaz; bulunamayan 503 kalır', async () => {
+    const admin = await h.account('Uyarı Yöneticisi', 'admin');
+    const a = await signUp('TestFlight Abone');
+    const failures = async () => (await ok(call('GET', '/api/admin/alerts', null, admin.session), 'uyarılar')).recentFailures.length;
+    const before = await failures();
+    const ids = Array.from({ length: 10 }, (_, i) => String(600000001 + i));
+    for (const id of ids) stores.apple.sandbox.set(id, { productId: 'vip_7d', originalTransactionId: ids[0], expiresDate: Date.now() + DAY });
+    stores.apple.status.prod = 401;
+    try {
+      for (const [st, j] of await Promise.all(ids.map((id) => appleBuy(a, 'vip_7d', id)))) {
+        assert.equal(st, 402, j.error);
+        assert.match(j.error, /Test satın alması/);
+      }
+      assert.equal(await failures(), before, 'uyarıya girmez');
+      assert.equal((await me(a)).vipSubUntil, null);
+      assert.equal((await q('SELECT count(*)::int AS n FROM vip_subscriptions WHERE user_id = $1', [a.user.id]))[0].n, 0);
+
+      // In neither: it may be a paid one Apple won't show us yet, so it is kept and tried again, never refused.
+      const b = await signUp('Gerçek Olabilir');
+      const [st, j] = await appleBuy(b, 'vip_7d', '600000099');
+      assert.deepEqual([st, j.code], [503, 'store_unavailable']);
+      // Our own key refused everywhere, and Apple down: as before.
+      stores.apple.status.sandbox = 401;
+      assert.equal((await appleBuy(b, 'vip_7d', ids[0]))[0], 503);
+      stores.apple.status = { prod: 500 };
+      stores.apple.asked.length = 0;
+      assert.equal((await appleBuy(b, 'vip_7d', ids[0]))[0], 503);
+      assert.deepEqual(stores.apple.asked, [`prod ${ids[0]}`], 'Apple kapalıyken deneme adresine bakılmaz');
+    } finally {
+      stores.apple.status = {};
+    }
   });
 });
 

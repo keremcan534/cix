@@ -4,8 +4,9 @@
 // decides again); gifts to members. New lines come on the live line ('family_chat', only to a newer app that asked);
 // a slower poll covers a line that is down. The demo build keeps app/kabile's sample chat.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { RecordingPresets, requestRecordingPermissionsAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, type RecordingOptions } from 'expo-audio';
+import { RecordingPresets, requestRecordingPermissionsAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect } from 'expo-router';
 import { router } from '@/lib/router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, FlatList, Linking, Platform, Pressable, View } from 'react-native';
@@ -32,9 +33,10 @@ import { CHAT_GIFT_IDS, KABILE_ROUTES } from '@/data/kabile';
 import { GIFTS } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { ApiError, translateFamilyLine } from '@/lib/api';
-import { mixWithVoices } from '@/lib/audio-mode';
-import { tellCut } from '@/lib/voice-cut';
-import { createTake, takeEnd, type Take } from '@/lib/voice-take';
+import { mixForTake, mixWithVoices } from '@/lib/audio-mode';
+import { useClip } from '@/lib/clip-player';
+import { tellCut, tellLeft } from '@/lib/voice-cut';
+import { takeEnd, type Take } from '@/lib/voice-take';
 import { takeTurn } from '@/lib/dm-voice-core';
 // A line's time as HH:MM without Intl (about 1 ms a call on Hermes, once per line on every redraw).
 import { clockOf } from '@/lib/dm-thread';
@@ -50,7 +52,7 @@ import { everyWhileActive } from '@/lib/live/while-active';
 import { uploadPhoto } from '@/lib/live/profile';
 import { insertMention, mentionedIds, mentionQuery } from '@/lib/room-mention';
 import { useHushRoom } from '@/lib/other-sound';
-import { getSession } from '@/lib/room-session';
+import { createRoomTake, useLeaveInRoom } from '@/lib/room-take';
 import { makeStyles, useTheme, inMyTone } from '@/theme';
 import { voiceAudio } from '@/lib/ios-audio-policy';
 
@@ -163,6 +165,14 @@ export function LiveFamilyChat() {
       (r) => setMyRoom(r.mine),
       () => undefined,
     );
+  }, [pullLatest]);
+
+  // Read on only while this chat is in front: under a profile or a room opened from it, it asked every 4 s for nobody
+  // and its new lines counted as read. Coming back reads what was missed: new lines, then deletes and pins.
+  const wasFront = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (wasFront.current) void pullAfter().then(pullLatest);
+    wasFront.current = true;
     // A new line is read after the newest shown; a delete or a pin reads the latest page again.
     const off = onLine((e) => {
       if (e.type !== 'family_chat') return;
@@ -181,7 +191,7 @@ export function LiveFamilyChat() {
       off();
       stop();
     };
-  }, [pullLatest, pullAfter]);
+  }, [pullLatest, pullAfter]));
 
   // What I've seen is read: Merkez's Sohbet badge and the family's unread count go down.
   useEffect(() => {
@@ -293,11 +303,8 @@ export function LiveFamilyChat() {
   const startVoice = async () => {
     setAttach(false);
     if (Platform.OS === 'web') return showAlert('Telefonda kaydedilir', 'Sesli mesajı uygulamadan, telefonunla kaydet.');
-    // The room holds the microphone: recording beside it would cut voices or the room's own sound.
-    const room = getSession().session;
-    if (room && room.status !== 'ended') return showAlert('Odadasın', 'Odadayken sesli mesaj kaydedilemez. Önce odadan çık.');
-    // A call holds it the same way (on iPhone recording beside it took the call's sound to the earpiece or failed).
-    if (voiceAudio.held() > 0) return showAlert('Görüşmedesin', 'Görüşme sürerken ses kaydı yapılamaz. Görüşme bitince kaydet.');
+    // In a room it works (lib/room-take). A call holds the microphone (on iPhone recording beside it took the call's sound to the earpiece or failed).
+    if (voiceAudio.has('call')) return showAlert('Görüşmedesin', 'Görüşme sürerken ses kaydı yapılamaz. Görüşme bitince kaydet.');
     const perm = await requestRecordingPermissionsAsync().catch(() => null);
     if (!perm?.granted)
       return showAlert('Mikrofon izni gerekli', 'Sesli mesaj için mikrofon izni ver.', [
@@ -796,24 +803,24 @@ function Line({ m, me, names, myName, grouped, rankOf, rankBubble, translation, 
 function VoiceNote({ url, ms, mine }: { url: string; ms: number | null; mine: boolean }) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const player = useAudioPlayer({ uri: url });
-  const st = useAudioPlayerStatus(player);
+  const { clip, status: st } = useClip(url, !!ms);
   useHushRoom(st.playing);
   const total = st.duration > 0 ? st.duration * 1000 : (ms ?? 0);
   const at = st.currentTime * 1000;
   const played = st.playing || at > 0 ? Math.min(1, total ? at / total : 0) : 0;
   useEffect(() => {
     if (st.didJustFinish) {
-      player.pause();
-      void player.seekTo(0);
+      clip.now()?.pause();
+      void clip.now()?.seekTo(0);
     }
-  }, [st.didJustFinish, player]);
+  }, [st.didJustFinish, clip]);
   const giveBack = useRef<(() => void) | null>(null);
   useEffect(() => () => giveBack.current?.(), []);
   const toggle = () => {
     tapHaptic();
-    if (st.playing) return player.pause();
+    if (st.playing) return clip.now()?.pause();
     mixWithVoices();
+    const player = clip.open();
     // One note at a time, with the messages' own (lib/dm-voice-core).
     giveBack.current = takeTurn(() => {
       try {
@@ -890,7 +897,7 @@ function VoiceBar({ onCancel, onDone }: { onCancel: () => void; onDone: (uri: st
     let on = true;
     (async () => {
       try {
-        const t = createTake(recorder, mixWithVoices);
+        const t = createRoomTake(recorder, mixForTake);
         await t.start();
         take.current = t;
         if (on) setReady(true);
@@ -933,6 +940,11 @@ function VoiceBar({ onCancel, onDone }: { onCancel: () => void; onDone: (uri: st
     // finish reads refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+  useLeaveInRoom(ready, () => {
+    if (done.current) return;
+    void finish(false);
+    tellLeft();
+  });
 
   return (
     <View style={styles.composer}>

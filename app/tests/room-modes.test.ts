@@ -42,12 +42,11 @@ const ID = 'dQw4w9WgXcQ';
 const info = (p: Partial<StageInfo> = {}): StageInfo => ({ level: 9, theme: 'pk', manageFunctions: 'admins', classicCapacity: 10, classicMax: 10, features: ALL_FEATURES, ...p });
 describe('Küçük düzene geçerken dışarıda kalanlar', () => {
   const n: string | null = null;
-  test('sahip 1. koltuğa, diğerleri sırayla boş mikrofonlara; yer kalmayan Balkon’a', () => {
+  test('sahip boş 1. koltuğa, doluysa başka boş mikrofona; diğerleri sırayla; yer kalmayan Balkon’a', () => {
     assert.deepEqual(planInside([n, 'a', n, n, n, n, 'host'], [], 6, 'host'), [{ uid: 'host', seat: 0 }]);
     assert.deepEqual(planInside([n, 'a', n, n, n, n, 'b', 'host'], [2], 6, 'host'), [{ uid: 'host', seat: 0 }, { uid: 'b', seat: 3 }]);
     assert.deepEqual(planInside(['a', 'b', 'c', 'd', 'e', n, 'host', 'f', 'g'], [], 6, 'host'), [
-      { uid: 'a', seat: 5 },
-      { uid: 'host', seat: 0 },
+      { uid: 'host', seat: 5 },
       { uid: 'f', seat: null },
       { uid: 'g', seat: null },
     ]);
@@ -235,10 +234,10 @@ describe('Mikrofon kuralları', () => {
     assert.equal(changeLayout(R, 'host', 'audio-6').ok, true);
     assert.deepEqual(getRoom(R)!.seats, ['host', 'admin', 'u1', null, null, null]);
   });
-  test('klasik mikrofon sayısı: 7. koltuktaki sahip 1. koltuğa, sığmayan Balkon’a; yönetici de yapabilir', () => {
+  test('klasik mikrofon sayısı: 7. koltuktaki sahip boş mikrofona, 1. koltuktaki kalır, sığmayan Balkon’a; yönetici de yapabilir', () => {
     room({}, ['u1', 'u2', 'u3', null, null, null, 'host', 'admin']);
     assert.equal(setClassicCapacity(R, 'admin', 4).ok, true);
-    assert.deepEqual(getRoom(R)!.seats, ['host', 'u2', 'u3', 'u1']);
+    assert.deepEqual(getRoom(R)!.seats, ['u1', 'u2', 'u3', 'host']);
     assert.ok(getRoom(R)!.members.includes('admin'), 'odada kalır');
     assert.equal(setClassicCapacity(R, 'u2', 2).ok, false, 'üye yapamaz');
   });

@@ -69,6 +69,9 @@ Mikrofon izni "Oda üyeleri" olan odada sahibin ya da yöneticinin mikrofona ald
 
 ### Oda yetkilileri kontenjanı (15 Aralık 2026)
 
+1 Ocak 2027'den beri yetkili ve Süper Yönetici sayısı seviye seviye panelden değişir (Odalar ve oyunlar › Oda
+seviyeleri); aşağıdakiler başlangıç değerleridir. Sahiplerin yeni isteği: Lv.10'dan sonra her seviyede bir artar (Lv.10 2, Lv.11 3 … Lv.15 7 Süper Yönetici).
+
 Sahiplerin kararı: "1 seviye 3 (1 ajans sahibi 1 süper yönetici) / 2 seviye 4 / 3 seviye 5 … 1 ajans sahibi 1 süper
 yönetici her zaman toplam yönetici sayısının içinde olmalı", "yetki bunların üzerinde olmamalı" (ajans sahibi burada
 oda sahibi).
@@ -80,7 +83,7 @@ oda sahibi).
 | Yönetici (en çok) | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 18 |
 
 - Önceki kural: sahip hariç Lv.1–5 5 … Lv.15 30 yönetici, Süper Yönetici sınırsız.
-- Sunucu (`server/api/rooms.mjs` `POST /api/rooms/admin`, `room-rules.mjs` `ROOM_STAFF_CAPS`, `SUPER_CAP`): dolu odaya
+- Sunucu (`server/api/rooms.mjs` `POST /api/rooms/admin`, `room-rules.mjs` `ROOM_STAFF_CAPS`, `superCap(seviye)`): dolu odaya
   yeni yönetici "Yetkili kontenjanı dolu. Lv.1 odada en fazla 3 yetkili olabilir: sen, 1 Süper Yönetici ve 1 Yönetici.";
   odada Süper Yönetici varken ikincisi "Bu odada zaten bir Süper Yönetici var; önce onu Yönetici yap."
 - Sınırı zaten aşan odalar: göç 261 her odada en önce Süper Yönetici yapılanı bırakır, diğerlerini Yönetici yapar ve

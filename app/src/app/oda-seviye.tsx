@@ -25,7 +25,7 @@ import { liveSuperCap } from '@/lib/live/catalog-live';
 import { useLevels } from '@/lib/live/levels-live';
 import { ROOM_XP_HOWTO, roomLevelGrows, roomLevelRows, roomLevelStanding, roomPerksBefore, type RoomLevelRow } from '@/lib/room-level-perks';
 import { liveRoomLevelRules } from '@/lib/room-level-live';
-import { LEVEL_TEXT, levelPalette, roomLevelTheme, type RoomLevelTheme } from '@/lib/room-level-theme';
+import { LEVEL_TEXT, levelPalette, ribbonNameHolds, roomLevelTheme, type RoomLevelTheme } from '@/lib/room-level-theme';
 import { useSettings } from '@/store';
 
 const fmt = (n: number) => n.toLocaleString('tr-TR');
@@ -178,8 +178,8 @@ export default function RoomLevelScreen() {
             <Stat icon="mic" value={String(row.mics)} label="Mikrofon" theme={th} />
             {rows[rows.length - 1].cams > 0 && <Stat icon="videocam" value={String(row.cams)} label="Kamera" theme={th} />}
           </View>
-          {/* Owners, 15 Dec 2026: the owner and one Süper Yönetici are inside the number. */}
-          <Text style={s.staffNote}>{`Yetkili: oda sahibi, ${liveSuperCap()} Süper Yönetici ve ${Math.max(0, row.staff - 1 - liveSuperCap())} Yönetici`}</Text>
+          {/* Owners, 15 Dec 2026: the owner and the Süper Yöneticiler are inside the number. */}
+          <Text style={s.staffNote}>{`Yetkili: oda sahibi, ${liveSuperCap(row.level)} Süper Yönetici ve ${Math.max(0, row.staff - 1 - liveSuperCap(row.level))} Yönetici`}</Text>
 
           <View style={s.headRow} accessibilityRole="header">
             <View style={[s.headLine, { backgroundColor: pal.line }]} />
@@ -261,7 +261,14 @@ function LevelCard({ row, table, width, myLevel, xp, selected, onPress }: { row:
         <LinearGradient colors={pal.card} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 22 }]} />
         {/* The badge stands on its ribbon, as on the owners' sheet. */}
         <View style={s.badgeBox}>
-          <Image source={roomLevelRibbon(row.level)} style={s.ribbon} resizeMode="contain" accessibilityIgnoresInvertColors />
+          {ribbonNameHolds(row.level) ? (
+            <Image source={roomLevelRibbon(row.level)} style={s.ribbon} resizeMode="contain" accessibilityIgnoresInvertColors />
+          ) : (
+            // The panel gave the level another name: the picture still says the old one.
+            <View style={[s.ribbon, s.ribbonPlain, { backgroundColor: t.pill }]}>
+              <Text style={[s.ribbonName, { color: t.onPrimary }]} numberOfLines={1}>{`Lv.${row.level} ${t.name}`}</Text>
+            </View>
+          )}
           <Image source={roomLevelArt(row.level)} style={s.badge} resizeMode="contain" accessibilityIgnoresInvertColors />
         </View>
         <View style={{ flex: 1, gap: 5, minWidth: 0 }}>
@@ -375,6 +382,8 @@ const s = StyleSheet.create({
   badgeBox: { width: 112, height: 118, alignItems: 'center' },
   badge: { width: 106, height: 106 },
   ribbon: { position: 'absolute', bottom: 0, width: 112, height: 23 },
+  ribbonPlain: { borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  ribbonName: { fontSize: 11, fontWeight: '900' },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1, backgroundColor: 'rgba(0,0,0,0.22)' },
   tagText: { color: LEVEL_TEXT.primary, fontSize: 13, fontWeight: '800' },
   lvBig: { color: LEVEL_TEXT.primary, fontSize: 21, fontWeight: '900' },

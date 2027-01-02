@@ -17,6 +17,7 @@ import { goBack } from '@/lib/nav';
 import { showAlert } from '@/lib/alert';
 import { useKeyboardOpen } from '@/lib/keyboard-open';
 import { useSheetMax } from '@/lib/sheet-space';
+import { everyWhileShown } from '@/lib/while-shown';
 import { colors, semantic, tonedSheet } from '@/theme';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -123,10 +124,10 @@ export function MusicBar({ music, canControl, onOpen, onToggle, onClose }: { mus
     const base = music.position;
     const step = () => setShown({ from: base, pos: music.playing ? base + (Date.now() - start) / 1000 : base });
     const first = setTimeout(step, 0);
-    const t = music.playing ? setInterval(step, 1000) : null;
+    const stop = music.playing ? everyWhileShown(step, 1000) : null;
     return () => {
       clearTimeout(first);
-      if (t) clearInterval(t);
+      stop?.();
     };
   }, [music.position, music.playing]);
   if (!track) return null;

@@ -37,6 +37,7 @@ import { ME } from '@/data/mock';
 import { prepareAudioMode } from '@/lib/audio-mode';
 import { IS_DEMO } from '@/lib/build';
 import { adMeasure } from '@/lib/ad-measure';
+import { startGoogleMeasure } from '@/lib/google-measure';
 import { installCrashGuard, markStarted } from '@/lib/crash-guard';
 import { startNativeGc } from '@/lib/native-gc';
 import { preloadState } from '@/lib/persist';
@@ -70,6 +71,8 @@ watchInstallSource();
 
 // Reklam ölçümü: goes on only on a phone whose owner allowed it (lib/ad-measure).
 void adMeasure.boot();
+// Google ölçümü: the same, with its own permission (lib/google-measure).
+startGoogleMeasure();
 
 // A stray error in a timer or a button handler no longer closes the app once it is up (lib/crash-guard).
 installCrashGuard();
@@ -279,6 +282,8 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
       {loggedIn && <LiveSync />}
       {loggedIn && <RoomHost />}
       {loggedIn && <MatchLayer />}
+      {/* "Google Play'de değerlendir" after a good room visit, under the calls (components/play-review). */}
+      {loggedIn && ASKS_REVIEW && <PlayReview />}
       {loggedIn && <IncomingCall />}
       {loggedIn && <CallHost />}
       {loggedIn && liveMode() && <ReadyOfferHost />}
@@ -292,8 +297,6 @@ const Screens = memo(function Screens({ loggedIn }: { loggedIn: boolean }) {
       {loggedIn && liveMode() && <InviteLinkJoin />}
       {/* A song shared to the app on iPhone goes into Kütüphanem (components/shared-songs). */}
       {loggedIn && liveMode() && <SharedSongs />}
-      {/* Google Play's own rating window, once, after a good room visit (components/play-review). */}
-      {loggedIn && ASKS_REVIEW && <PlayReview />}
       {/* Over everything, signed in or not: a ban refusal can come from the sign-in screen itself. */}
       <SanctionLayer signedIn={loggedIn} />
       {/* The server's notice and required update, signed in or not. */}

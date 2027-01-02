@@ -179,6 +179,6 @@ describe('Görev: 1 görüntülü arama yap', () => {
     assert.equal(await coins(), before + 25, 'ikinci kez ödemez');
     assert.equal((await task()).claimed, true);
     const lot = await q("SELECT channel, amount::int AS amount FROM coin_lots WHERE user_id = $1 AND ref LIKE 'task-call-%'", [me.user.id]);
-    assert.deepEqual(lot.rows, [{ channel: 'odul', amount: 25 }], 'ödül jetonu');
+    assert.deepEqual(lot.rows, [{ channel: 'gorev', amount: 25 }], 'normal jeton: her yerde harcanır');
   });
 });

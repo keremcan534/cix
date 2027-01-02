@@ -24,7 +24,7 @@ Pod::Spec.new do |s|
   s.exclude_files = 'cpp/sb_gl.*'
   s.public_header_files = 'ios/SBBeauty.h'
   s.resource_bundles = { 'SimilarBeautyModels' => ['models/*.tflite'] }
-  s.frameworks = 'AVFoundation', 'CoreMedia', 'CoreVideo', 'Metal', 'UIKit'
+  s.frameworks = 'Accelerate', 'AVFoundation', 'AVKit', 'CoreMedia', 'CoreVideo', 'Metal', 'UIKit'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'SWIFT_COMPILATION_MODE' => 'wholemodule',

@@ -1,5 +1,6 @@
 // Aile, the rest (family-more.mjs) against a real Postgres: daily tasks from what members really did, the check-in,
-// gifts from the family chat, the weekly chests (reward coins once per person and week), the leader's tag and theme.
+// gifts from the family chat, the weekly chests (coins once per person and week), the leader's tag and theme.
+import { readFile } from 'node:fs/promises';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -125,7 +126,7 @@ describe('Aile görevleri ve sandıklar', () => {
     assert.equal(income.sources.find((x) => x.key === 'family').diamonds, 500);
   });
 
-  test('sandık: haftası yetince, katkı verene, kişi başı haftada bir, ödül jetonu', async () => {
+  test('sandık: haftası yetince, katkı verene, kişi başı haftada bir, normal jeton', async () => {
     const { family, lead, member } = await familyOf('Sandık');
     const late = await signUp('Hiç katkısız');
     await ok(call('POST', '/api/family/join', { id: family.id }, late.session), 'katıl');
@@ -154,8 +155,18 @@ describe('Aile görevleri ve sandıklar', () => {
     assert.equal((await call('POST', '/api/family/chest', { chest: 'c2', ref: rnd(6) }, lead.session))[0], 409, 'ikinci sandığa yetmedi');
     o = await overview(lead.session);
     assert.equal(o.chests[0].claimed, true);
-    const reward = await h.sql.query("SELECT sum(remaining)::int AS n FROM coin_lots WHERE user_id = $1 AND channel = 'odul'", [lead.user.id]);
-    assert.equal(reward.rows[0].n, 20, 'ödül jetonu: yalnızca mağazada');
+    const reward = await h.sql.query("SELECT sum(remaining)::int AS n FROM coin_lots WHERE user_id = $1 AND channel = 'gorev'", [lead.user.id]);
+    assert.equal(reward.rows[0].n, 20, 'sandığın jetonu: her yerde harcanır');
+    // Chest coins are normal coins (owners, 2 Jan 2027): an account with nothing else gifts with them.
+    assert.equal(before, 0);
+    const [gst, g] = await call('POST', '/api/gifts/send', { to: member.user.id, giftId: 'g1', count: 1, ref: rnd(8) }, lead.session);
+    assert.equal(gst, 200, g.error);
+    // A chest or task lot given before (still 'odul'): migration 357 makes it 'gorev', and it pays for a gift too.
+    await h.credit(lead.user.id, 50, { channel: 'odul', reason: 'Aile sandığı: Yeşil Sandık' });
+    await h.sql.query(await readFile(new URL('../migrations/357_reward_coins_normal.sql', import.meta.url), 'utf8'));
+    const left = await h.sql.query("SELECT coalesce(sum(remaining) FILTER (WHERE channel = 'odul'), 0)::int AS old, sum(remaining) FILTER (WHERE channel = 'gorev')::int AS now FROM coin_lots WHERE user_id = $1", [lead.user.id]);
+    assert.equal(left.rows[0].old, 0);
+    assert.ok(left.rows[0].now >= 50);
 
     // The member who gave gifts opens it too; the one who did nothing can't.
     await ok(call('POST', '/api/family/chest', { chest: 'c1', ref: rnd(6) }, member.session), 'üye sandığı');

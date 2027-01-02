@@ -606,6 +606,9 @@ describe('Defter satırı → panel olayı', () => {
       ['bonus_grant', 'gorev_odulu'],
       ['bonus_grant', 'aile_sandigi'],
     ]);
+    // Normal coins since 2 Jan 2027 (channel 'gorev'): the same campaigns.
+    const normal = (reason) => eventsOf(row({ currency: 'coin', amount: 100, channel: 'gorev', reason }))[0].campaign_ref;
+    assert.deepEqual([normal('Görev ödülü: 1 görüntülü arama yap'), normal('Aile sandığı: Bronz')], ['gorev_odulu', 'aile_sandigi']);
     const spend = (reason, detail = {}) => eventsOf(row({ currency: 'coin', amount: -500, reason, detail })).map((x) => [x.type, x.coins, x.item_ref]);
     assert.deepEqual(spend('Aile kurma: Kartallar'), [['coin_spend', 500, 'aile_kurma']]);
     assert.deepEqual(spend('Animasyon: Konfeti', { animation: 'confetti' }), [['coin_spend', 500, 'oda_animasyonu:confetti']]);

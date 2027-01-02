@@ -544,13 +544,14 @@ function PlainWave({ wave, size, color, level, still, reach = Math.round(size / 
 /** A voice level that flickers the way speech does (the shop's samples: a face talking, with no one talking). */
 export function useTalkLevel(still?: boolean) {
   const [level] = useState(() => new Animated.Value(0));
+  const inSight = useInSight();
   useEffect(() => {
-    if (still) return;
+    if (still || !inSight) return;
     const steps = [0.55, 0.2, 0.85, 0.35, 0.7, 0.15, 0.95, 0.4];
     const talk = Animated.loop(Animated.sequence(steps.map((toValue, i) => Animated.timing(level, { toValue, duration: 120 + (i % 3) * 50, useNativeDriver: NATIVE }))));
     talk.start();
     return () => talk.stop();
-  }, [still, level]);
+  }, [still, inSight, level]);
   return level;
 }
 

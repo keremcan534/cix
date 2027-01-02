@@ -71,6 +71,9 @@ işlemleri ve sağlayıcıya verilen oyuncu numarasını taşır. Hesap silininc
   hesapları sayılmaz. Eşitlikte ya da kimse oynamadıysa oyunlar günle sırayla döner. Gün içinde yalnız oyun kapanırsa ya
   da açık oyunlar değişirse değişir. Vitrinde başta durur ve şeridi taşır; seçili rafta değilse o rafın ilk oyunu
   şeritsiz çıkar. Eski uygulamalar ilk rafın ilk oyununu gösterir. Test: `server/api/test/night-game.test.mjs`.
+- **Telefonda tek oyun açık kalır** (2 Ocak 2027, `app/src/lib/open-game.ts`): oyun açıkken odaya dönülüp oradan yeniden
+  açılınca arkada kalan oyun kapanır; yoksa TingU arkadakine "Hesabına başka bir konumdan giriş yapıldı" der ve eski
+  bakiyeyle durur. Sunucu yeni oyunu açmazsa eskisine dokunulmaz. Test: `app/tests/open-game.test.ts`.
 - Oyun yalnız sunucunun verdiği `https` adresini açar; başka uygulama açamaz, dosyalara erişemez.
 - **TingU köprüsü:** sayfaya oyunun kendi betiklerinden önce `sgame_inside` (Android), `webkit.messageHandlers` (iOS) ve
   `sgame_flutter` konur; hepsi uygulamaya tek mesaj olur. Oyun → uygulama: `showRecharge` (Jeton yükle açılır),

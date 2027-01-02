@@ -1,7 +1,7 @@
 // Gifts at the server's price, and the rankings they feed.
 //
 //   GET  /api/catalog[?gifts=2][&family=1][&emoji=1][&levels=1][&shop=1][&shopfree=1][&marks=1][&marks=2][&bondlooks=1][&roombg=1][&giftcats=1][&shoplooks=1] → { gifts, counts, packs, vipPlans, svipXp, purchases, campaign, exchange, fx, v, emoji?, levels?, shop?, marks?, bondLooks? }
-//   POST /api/gifts/send  { to, giftId, count, price?, room?, place?, ref } → { user, replay, total, mark?, markNote? }  (place: chat|moment|profile|family)
+//   POST /api/gifts/send  { to, giftId, count, price?, room?, place?, ref, brief? } → { user, replay, total, mark?, markNote? }  (place: chat|moment|profile|family)
 //   GET  /api/rankings?board=wealth|charm|agency&period=day|week|month → { rows }  (agency: rows carry agency, not user)
 //
 // The sender's coins become the recipient's diamonds 1 to 1 (app/src/data/rules.ts creatorDiamondsPerCoin);
@@ -46,13 +46,13 @@ import { replacedEntries, shopCatalog, shopFx } from './shop-items.mjs';
 import { roomBgCatalog } from './room-bgs.mjs';
 import { catalogBagGifts, catalogCategories, catalogGifts, checkShownPrice, giftFx, giftOf, giftSoon, replacedClips } from './custom-gifts.mjs';
 import { catalogV } from './catalog-version.mjs';
-import { ROOM_STAFF_CAPS, SUPER_CAP } from './room-rules.mjs';
+import { roomLevelCatalog } from './room-rules.mjs';
 import { emojiCatalog } from './emoji.mjs';
 import { fxCatalog } from './fx.mjs';
 import { orderFx } from './fx-order.mjs';
 import { danceFx, danceGrew, fuelDance } from './dance.mjs';
 import { live } from './live-settings.mjs';
-import { familyRulesOf, roomNumbersOf } from './live-registry.mjs';
+import { familyRulesOf } from './live-registry.mjs';
 import { chatChanged } from './family-assistant.mjs';
 import { popularCoins } from './pack-popular.mjs';
 import { forgetRoomPk } from './pk-cache.mjs';
@@ -260,9 +260,9 @@ function catalogNow(url) {
     ...(marks ? { marks: marksInfo(s, marks) } : {}),
     // Koruma's and Bağlar's numbers as Canlı ayarlar has them, for the screens that say them (an older app says its own).
     guard: guardRules(s),
-    // staff: everyone who runs a room of each level, the owner and at most superCap Süper Yönetici included (a newer
+    // staff: everyone who runs a room of each level, the owner and its Süper Yöneticiler (supers) included (a newer
     // app shows them; an older one its compiled numbers, and the server applies these either way).
-    rooms: { ...(({ micMinLevel, bossMinLevel, caps }) => ({ micMinLevel, bossMinLevel, caps }))(roomNumbersOf(s)), staff: ROOM_STAFF_CAPS, superCap: SUPER_CAP },
+    rooms: roomLevelCatalog(s),
     family: { themes: Object.fromEntries(familyRulesOf(s).themes.map((t) => [t.id, t.minLevel])) },
     bonds: bondCatalog(s),
     // İlişki (relationships.mjs): the proposal's numbers and gifts (a newer app reads it; an older one ignores it).
@@ -391,7 +391,7 @@ export const giftRoutes = {
       eventAt = Number(g.rows[0].at_us);
       // Profil izleri: a mark left or cleaned; refused (nothing moves) for someone who refuses marks; a plain gift (the
       // answer's markNote says so) while they show a mark of another kind.
-      const did = await markGift(c, { gift, from: u.id, to, eventId, s });
+      const did = await markGift(c, { gift, from: u.id, to, eventId, brief: b.brief === 1, s });
       mark = did?.role === 'kept' ? null : did;
       markNote = did?.role === 'kept' ? did.note : null;
       // A gift from a chat shows in that chat, for both of them (a line of its own; no message price). Its ref is a
@@ -451,7 +451,7 @@ export const giftRoutes = {
       announceGift(lkRoom, packet, counts ? { eventId, at: eventAt, from: { id: u.id, name: u.name, avatarUrl: u.avatar_url ?? null }, to, total } : null);
     }
     // A mark left or cleaned from a profile or a chat: the rooms they sit in redraw their face.
-    if (!out.replay && mark && !lkRoom) void announceMarks(to).catch(() => {});
+    if (!out.replay && mark && mark.role !== 'brief' && !lkRoom) void announceMarks(to).catch(() => {});
     // A new room level: the room's phones read the room again (more mics from Lv.8 on).
     if (!out.replay && levelUp && lkRoom) announceRoom(lkRoom);
     // Patron koltuğu: the room hears who sat, took it or whose time ended.

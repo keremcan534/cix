@@ -88,10 +88,14 @@ export type NowPlaying = NonNullable<ReturnType<typeof nowPlaying>>;
 /**
  * When the room's player reads the clock again (ms): just after the track ends, else within 10 s (the player is put
  * back on the room's point then). Never each second: every read draws the whole room again, and the music bar and the
- * sheet count the seconds themselves.
+ * sheet count the seconds themselves. `away`: the app is in the background and the music silent here: there is no player to
+ * put back and nothing to see, so only the track's end is waited for; null: nothing to wait for.
  */
-export function clockReadIn(np: NowPlaying | null) {
+export function clockReadIn(np: NowPlaying | null): number;
+export function clockReadIn(np: NowPlaying | null, away: boolean): number | null;
+export function clockReadIn(np: NowPlaying | null, away = false) {
   const left = np && !np.paused ? (np.track.seconds - np.position) * 1000 : Infinity;
+  if (away) return left === Infinity ? null : Math.max(250, left + 60);
   return Math.max(250, Math.min(10_000, left + 60));
 }
 

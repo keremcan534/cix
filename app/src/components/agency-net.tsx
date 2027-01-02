@@ -311,7 +311,7 @@ export function StackedColumns({ rows }: { rows: { label: string; a: number; b: 
 }
 
 /** Horizontal tabs (glass pills); a locked tab shows a lock and stays selectable to explain why. */
-export function Tabs<T extends string>({ value, options, onChange }: { value: T; options: { key: T; label: string; badge?: number; locked?: boolean }[]; onChange: (v: T) => void }) {
+export function Tabs<T extends string>({ value, options, onChange }: { value: T; options: { key: T; label: string; badge?: number; /** The number in red: something there waits for an answer with a deadline. */ alert?: boolean; locked?: boolean }[]; onChange: (v: T) => void }) {
   return (
     // Never shrinks: on a short screen the content below scrolls, the tabs keep their full height.
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={s.tabs}>
@@ -322,8 +322,8 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
             {o.locked && <Ionicons name="lock-closed" size={11} color={on ? semantic.actionInk : colors.textDim} />}
             <Text style={[s.tabText, on && s.tabTextOn]}>{o.label}</Text>
             {!!o.badge && (
-              <View style={[s.badge, on && { backgroundColor: semantic.actionInk }]}>
-                <Text style={[s.badgeText, on && { color: semantic.action }]}>{o.badge > 99 ? '99+' : o.badge}</Text>
+              <View style={[s.badge, on && { backgroundColor: semantic.actionInk }, o.alert && { backgroundColor: colors.red }]}>
+                <Text style={[s.badgeText, on && !o.alert && { color: semantic.action }]}>{o.badge > 99 ? '99+' : o.badge}</Text>
               </View>
             )}
           </Pressable>

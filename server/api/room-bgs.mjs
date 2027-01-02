@@ -312,7 +312,7 @@ async function saving(fn) {
 }
 const COLUMN = { name: 'name', price: 'price', days: 'days', minLevel: 'min_level', sale: 'sale', sort: 'sort' };
 /** UPDATE … SET from a column → value map (undefined left out), the row's rev and who changed it; RETURNING *. */
-async function setRow(c, id, cols, actor) {
+export async function setRow(c, id, cols, actor) {
   const vals = [id];
   const sets = [];
   for (const [col, v] of Object.entries(cols)) {

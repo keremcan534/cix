@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from '@/lib/router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { KeyboardAvoid } from '@/components/keyboard-avoid';
 import { usePhotoPicker } from '@/components/photo-picker';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,13 +21,15 @@ import type { User } from '@/data/mock';
 import { MOMENT_TOPICS, agoMinutes } from '@/data/social-ui';
 import { showAlert } from '@/lib/alert';
 import { newRef } from '@/lib/api';
+import { newCell } from '@/lib/cell';
 import { contactRefusal } from '@/lib/contact-filter';
 import { liveMode, message, toLocal } from '@/lib/live';
 import * as live from '@/lib/live/moments';
 import type { PickedImage } from '@/lib/live/profile';
+import { nearEnd } from '@/lib/near-end';
 import { useApp } from '@/store';
 import { useTheme } from '@/theme';
-import { BrandLoader } from '@/components/fx/brand-loader';
+import { EndLoader } from '@/components/fx/end-loader';
 import { PostSkeleton, Skeletons } from '@/components/fx/skeleton';
 import { shown as inLang } from '@/lib/i18n';
 
@@ -136,6 +138,11 @@ function LiveMoments() {
   useMomentChanges(setItems);
   useMyNewMoments(setItems, !topic);
   const fab = useFabCollapse();
+  const [near] = useState(() => newCell(false));
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    fab.onScroll(e);
+    near.set(nearEnd(e.nativeEvent));
+  };
   const { colors } = useTheme();
   const styles = useMomentStyles();
   // Only the newest load fills the list (a tab tapped while a slower one is still on its way).
@@ -245,7 +252,7 @@ function LiveMoments() {
         windowSize={7}
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ paddingBottom: 100 }}
-        onScroll={fab.onScroll}
+        onScroll={onScroll}
         scrollEventThrottle={32}
         ListHeaderComponent={
           <>
@@ -256,7 +263,7 @@ function LiveMoments() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} colors={[colors.primary]} />}
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
-        ListFooterComponent={hasMore && shown.length > 0 ? <BrandLoader size={20} /> : undefined}
+        ListFooterComponent={hasMore && shown.length > 0 ? <EndLoader near={near} /> : undefined}
         ListEmptyComponent={
           items === null && !failed ? (
             <Skeletons count={2} gap={24} style={{ paddingTop: 8 }}>

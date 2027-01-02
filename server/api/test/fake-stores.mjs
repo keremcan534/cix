@@ -13,7 +13,8 @@
 //   to `acknowledged`.
 //   Apple: `apple.prod` / `apple.sandbox` map a transaction id to its product, environment and purchaseDate
 //   (ms; the lookup time when not set); any other field (expiresDate, originalTransactionId, revocationDate,
-//   appAccountToken) is passed on as it is.
+//   appAccountToken) is passed on as it is. `apple.status.prod` / `.sandbox`: that address answers every look-up with this
+//   HTTP status (401: the production one refuses us until the app's first App Store release); `apple.asked` lists them.
 import crypto from 'node:crypto';
 import http from 'node:http';
 
@@ -35,7 +36,7 @@ export async function fakeStores() {
     subReads: new Map(),
     subLog: [],
     acknowledged: [],
-    apple: { prod: new Map(), sandbox: new Map() },
+    apple: { prod: new Map(), sandbox: new Map(), status: {}, asked: [] },
   };
   const server = http.createServer(async (req, res) => {
     let body = '';
@@ -94,6 +95,8 @@ export async function fakeStores() {
     }
     const a = /^\/apple-(prod|sandbox)\/inApps\/v1\/transactions\/(\d+)$/.exec(url.pathname);
     if (a) {
+      s.apple.asked.push(`${a[1]} ${a[2]}`);
+      if (s.apple.status[a[1]]) return send(s.apple.status[a[1]], {});
       const t = s.apple[a[1]].get(a[2]);
       if (!t) return send(404, {});
       const info = { ...t, bundleId: PKG, productId: t.productId, transactionId: a[2], purchaseDate: t.purchaseDate ?? Date.now(), environment: t.environment ?? (a[1] === 'prod' ? 'Production' : 'Sandbox') };

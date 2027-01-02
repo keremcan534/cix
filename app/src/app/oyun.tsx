@@ -42,6 +42,12 @@ export default function GameScreen() {
       view.current?.rechargeEnd();
     }, []),
   );
+  // Another game opened since, from the room over this one: this screen goes as soon as it is the one in front.
+  useFocusEffect(
+    useCallback(() => {
+      if (s.taken) close();
+    }, [s.taken, close]),
+  );
   // Leaving the game: the balance as the server has it after the provider's calls.
   useEffect(() => () => void refreshWallet().catch(() => {}), []);
 

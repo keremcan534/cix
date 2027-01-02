@@ -17,8 +17,10 @@ const root = path.join(import.meta.dirname, '..');
 const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
 const store = ((globalThis as { __asyncStore?: Map<string, string> }).__asyncStore ??= new Map<string, string>());
 const sent: { values: number[]; look: number[]; strength: number }[] = [];
+const zooms: number[] = [];
 const native: Record<string, unknown> = {
   register: () => true,
+  setZoom: (z: number) => void zooms.push(z),
   configure: (values: number[], look: number[], strength: number) => void sent.push({ values, look, strength }),
   registerMask: () => true,
 };
@@ -218,4 +220,33 @@ test('iPhone ve Android aynı modelleri ve aynı motoru kullanır', () => {
   assert.match(read('modules/similar-beauty/android/build.gradle'), /models/);
   const nets = read('modules/similar-beauty/cpp/sb_nets.cpp');
   for (const f of fs.readdirSync(path.join(root, 'modules/similar-beauty/models'))) if (f.endsWith('.tflite')) assert.ok(nets.includes(f.replace('.tflite', '')), f);
+});
+
+test('yakınlaştırma 1 ile 3 arasında; hatırlanır, filtre kapalıyken de gider; ekip kapatınca 1 olur', async () => {
+  assert.deepEqual([0, 1, 1.24, 2.96, 9, Number.NaN].map((z) => core.zoomOf(core.withZoom(core.EMPTY, z))), [1, 1, 1.2, 3, 3, 1]);
+  assert.deepEqual(core.withZoom(core.withZoom(core.EMPTY, 2), 1), core.EMPTY, '1× saklanmaz');
+  assert.equal(core.zoomOf(core.parseState(JSON.stringify(core.withZoom(core.EMPTY, 2.5)))!), 2.5);
+  assert.equal(core.zoomOf(core.parseState('{"zoom":"x"}')!), 1);
+  assert.equal(core.zoomOf(core.withSet(core.withZoom(core.EMPTY, 2), 'taze')), 2, 'hazır set yakınlığı değiştirmez');
+  store.clear();
+  let m = await startApp();
+  m.changeBeauty(core.withZoom(core.EMPTY, 2));
+  assert.equal(zooms.at(-1), 2);
+  assert.ok(sent.at(-1)!.values.every((v) => v === 0), 'güzellik açılmaz');
+  m = await startApp();
+  assert.equal(zooms.at(-1), 2, 'uygulama yeniden açılınca da');
+  m.switchBeauty(false);
+  assert.equal(zooms.at(-1), 1);
+  m.switchBeauty(true);
+  assert.equal(zooms.at(-1), 2);
+});
+
+test('yakınlaştırma iki telefonda da gönderilen görüntüyü keser, motor kapalıyken de', () => {
+  const android = read('modules/similar-beauty/android/src/main/java/expo/modules/similarbeauty/BeautyEffect.java');
+  const process = android.slice(android.indexOf('public VideoFrame process'));
+  assert.ok(process.indexOf('zoomed(camera)') > 0 && process.indexOf('zoomed(camera)') < process.indexOf('BeautyEngine.on()'));
+  assert.match(android, /cropAndScale\(/);
+  const ios = read('modules/similar-beauty/ios/SBBeauty.mm');
+  assert.match(ios, /made = \[self beautified:frame from:capturer\];[\s\S]*?made = \[self zoomed:made \?: frame\];[\s\S]*?return made;/);
+  for (const f of ['android/src/main/java/expo/modules/similarbeauty/SimilarBeautyModule.kt', 'ios/SimilarBeautyModule.swift']) assert.match(read(`modules/similar-beauty/${f}`), /Function\("setZoom"\)/);
 });

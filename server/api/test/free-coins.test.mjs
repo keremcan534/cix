@@ -58,7 +58,7 @@ describe('Ücretsiz verilen coin', () => {
     await diamonds(host, welcome, 5, 'reversed'); // taken back by a refund: not diamonds any more
     await credit(b, 'hosgeldin', 100, 'Hoş geldin hediyesi');
     await credit(a, 'davet', 200, 'Davet ödülü: arkadaşın katıldı');
-    await credit(a, 'odul', 30, 'Aile sandığı: Bronz', { remaining: 30 });
+    await credit(a, 'gorev', 30, 'Aile sandığı: Bronz', { remaining: 30 });
     await credit(b, 'odul', 25, 'Görev ödülü: 1 görüntülü arama yap', { remaining: 0 });
     const rocket = await credit(b, 'ugurlu', 460, 'Oda roketi Lv.2 ödülü', { remaining: 60 });
     await diamonds(host, rocket, 400);

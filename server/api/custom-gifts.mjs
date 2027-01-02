@@ -7,7 +7,7 @@
 // with a compiled gift's id (builtin) holds only what was changed about it, every NULL column "as in the app".
 //
 //   GET  /api/admin/gifts[?builtin=1]                      → { gifts, limits, convert, storage, globalMinPrice }  (builtin=1: the app's own too)
-//   POST /api/admin/gifts        { name, price, cat, minSvip?, emoji?, enabled?, icon, video?, mark?, global?, layer? } → { gift }
+//   POST /api/admin/gifts        { name, price, cat, minSvip?, emoji?, enabled?, icon, video?, mark?, global?, layer?, place?, hitMs? } → { gift }
 //   POST /api/admin/gifts/update { id, …any of the above; video: null takes it off }        → { gift }
 //        an app's own gift too: icon: null gives it the app's picture again, video: null stops its video
 //   POST /api/admin/gifts/reset  { id, fields? }           → { gift }   an app's own gift back to the app's values
@@ -17,7 +17,9 @@
 //   POST /api/admin/gifts/fetch  { slot: 'icon'|'video', url } → { url, link, kind, type, bytes, video, svga }
 //        a file from a link the admin pasted, downloaded once here and stored as if uploaded (fetchRoute below);
 //        create and update take iconLink / videoLink with it, so the panel can fetch the same link again.
-//   GET|HEAD /api/fx/g/<id>.mp4                            → a gift's stacked video (sendCustomFx, public)
+//   POST /api/admin/gifts/opening { id, video, videoLink? } → { gift }  Açılış videosu (gift_openings, 362): plays once over
+//        the whole screen before the video over the receivers (place 'seat'); video as in update (null takes it off)
+//   GET|HEAD /api/fx/g/<id>.mp4                            → a gift's stacked video (sendCustomFx, public); /api/fx/o/<id>.mp4 its opening's
 //
 // The app's own gifts in older apps: they draw the compiled name, picture and price whatever the server says, so a
 // gift whose price was changed is left out of their catalog (a newer app asks for ?gifts=2) and refused from them at
@@ -129,7 +131,7 @@ const num = (v) => (v === null || v === undefined ? null : Number(v));
  * rev: the largest rev of custom_gifts and gift_categories (one sequence; 0: none yet); rows: id → the row as the rest
  * of the server reads it; cats: the gift sheet's categories that aren't deleted, in their order (330, gift-categories.mjs).
  */
-let snap = { rev: 0, rows: new Map(), cats: CATS.map((id, sort) => Object.freeze({ id, builtin: true, name: null, sort, visible: true })) };
+let snap = { rev: 0, rows: new Map(), cats: CATS.map((id, sort) => Object.freeze({ id, builtin: true, name: null, sort, visible: true })), openings: new Map() };
 
 /** A row as it is stored; on an app's gift (builtin) every null is "as in the app". */
 const viewOf = (r) =>
@@ -153,6 +155,8 @@ const viewOf = (r) =>
     global: r.global === true,
     // Katman (308): 'back' plays over the room's background, under its mics and chat; null over everything.
     layer: r.fx_layer ?? null,
+    place: r.fx_place ?? null,
+    hitMs: r.fx_hit_ms ?? null,
     // Yakında (115): null on an app's gift is "as in the app" (catalog.mjs GIFTS_SOON).
     soon: r.soon ?? null,
     // İlişki teklifinde kullanılır (151): null on an app's gift is "as in the app" (only bag-cift).
@@ -169,10 +173,11 @@ const viewOf = (r) =>
 export async function refreshCustomGifts(q = db) {
   const r = await q.query('SELECT * FROM custom_gifts ORDER BY sort, length(id), id');
   const c = await q.query('SELECT * FROM gift_categories ORDER BY sort, id');
-  const rev = [...r.rows, ...c.rows].reduce((m, x) => Math.max(m, Number(x.rev)), 0);
+  const o = await q.query('SELECT * FROM gift_openings');
+  const rev = [...r.rows, ...c.rows, ...o.rows].reduce((m, x) => Math.max(m, Number(x.rev)), 0);
   if (rev >= snap.rev) {
     const cats = c.rows.filter((x) => !x.deleted_at).map((x) => Object.freeze({ id: x.id, builtin: x.builtin, name: x.name, sort: Number(x.sort), visible: x.visible }));
-    snap = { rev, rows: new Map(r.rows.map((x) => [x.id, viewOf(x)])), cats };
+    snap = { rev, rows: new Map(r.rows.map((x) => [x.id, viewOf(x)])), cats, openings: new Map(o.rows.map((x) => [x.id, x])) };
   }
   return snap;
 }
@@ -187,7 +192,7 @@ export function startCustomGifts() {
     busy = true;
     try {
       const r = await db.query(
-        "SELECT greatest(coalesce(max(rev), 0), (SELECT coalesce(max(rev), 0) FROM gift_categories)) AS rev, count(*) FILTER (WHERE job_status = 'processing') AS jobs, count(*) FILTER (WHERE video_enlarge IS NOT NULL) AS enlarge FROM custom_gifts",
+        "SELECT greatest(coalesce(max(rev), 0), (SELECT coalesce(max(rev), 0) FROM gift_categories), (SELECT coalesce(max(rev), 0) FROM gift_openings)) AS rev, count(*) FILTER (WHERE job_status = 'processing') + (SELECT count(*) FROM gift_openings WHERE job_status = 'processing') AS jobs, count(*) FILTER (WHERE video_enlarge IS NOT NULL) AS enlarge FROM custom_gifts",
       );
       if (Number(r.rows[0].rev) !== snap.rev) await refreshCustomGifts();
       if (Number(r.rows[0].jobs) > 0 || Number(r.rows[0].enlarge) > 0) kickJobs();
@@ -232,6 +237,8 @@ function appGiftOf(base, o) {
     mark: appMarkOf(base.id, o?.mark),
     global: o?.global === true,
     layer: o?.layer ?? null,
+    place: o?.place ?? null,
+    hitMs: o?.hitMs ?? null,
     soon: o?.soon ?? GIFTS_SOON.has(base.id),
     proposal: o?.proposal ?? base.id === DEFAULT_PROPOSAL_GIFT,
     relLevel: o?.relLevel ?? 0,
@@ -430,6 +437,15 @@ export function catalogGifts({ app2 = false, hidden = new Set(), family = false,
  */
 export const catalogCategories = () => snap.cats.filter((c) => c.visible).map((c) => ({ id: c.id, ...(c.name ? { name: c.name } : {}) }));
 const fxUrl = (id, v) => `${FX_PATH}g/${id}.mp4?v=${v}`;
+/** A gift's opening video (gift_openings row) where phones and the panel get it, or null. */
+const openingFx = (x) => (x?.video_url ? { url: `${FX_PATH}o/${x.id}.mp4?v=${x.video_v}`, bytes: Number(x.video_bytes), ms: Number(x.video_ms ?? 0) } : null);
+/** The panel's view of it: the video, its job, where it was fetched from. */
+const openingView = (x) => ({
+  video: openingFx(x),
+  videoLink: x?.video_link ?? null,
+  videoNote: videoNoteOf(x),
+  job: x?.job_status ? { status: x.job_status, error: x.job_error ?? null, preview: x.job_preview ?? null } : null,
+});
 /**
  * GET /api/catalog `fx`, next to fx.mjs's list: the admins' gifts' videos (those on the shelves, and the rocket-only
  * ones: Çantam sends them) and the videos the
@@ -438,7 +454,7 @@ const fxUrl = (id, v) => `${FX_PATH}g/${id}.mp4?v=${v}`;
 export const giftFx = (hidden = new Set(), family = false) =>
   allGifts()
     .filter((g) => g.video && !hidden.has(g.id) && (g.builtin || g.enabled || rocketOnly(g)) && (family || !BOND_GIFTS.has(g.id)))
-    .map((g) => ({ kind: 'gift', id: g.id, url: fxUrl(g.id, g.video.v), bytes: g.video.bytes, ms: g.video.ms, ...(g.layer === 'back' ? { layer: 'back' } : {}) }));
+    .map((g) => ({ kind: 'gift', id: g.id, url: fxUrl(g.id, g.video.v), bytes: g.video.bytes, ms: g.video.ms, ...(g.layer === 'back' ? { layer: 'back' } : {}), ...(g.place === 'seat' ? { at: 'seat', ...(g.hitMs ? { hit: g.hitMs } : {}), ...(openingFx(snap.openings.get(g.id)) ? { open: openingFx(snap.openings.get(g.id)) } : {}) } : {}) }));
 /** The app's gifts whose own clip (fx.mjs) isn't played: given another video, or stopped. fx.mjs leaves them out. */
 export const replacedClips = () => new Set([...snap.rows.values()].filter((r) => r.builtin && (r.video || r.videoOff)).map((r) => r.id));
 
@@ -447,6 +463,15 @@ export async function sendCustomFx(req, res, name) {
   const m = /^([a-z][a-z0-9-]{0,31})\.mp4$/.exec(name);
   const g = m ? snap.rows.get(m[1]) : null;
   const key = g && !g.deleted && g.video ? keyOf(g.video.url) : null;
+  if (!key) return void res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Bulunamadı');
+  await sendFile(req, res, key);
+}
+
+/** GET or HEAD /api/fx/o/<id>.mp4: the gift's opening video. */
+export async function sendOpeningFx(req, res, name) {
+  const m = /^([a-z][a-z0-9-]{0,31})\.mp4$/.exec(name);
+  const x = m ? snap.openings.get(m[1]) : null;
+  const key = x?.video_url && !snap.rows.get(x.id)?.deleted ? keyOf(x.video_url) : null;
   if (!key) return void res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Bulunamadı');
   await sendFile(req, res, key);
 }
@@ -991,7 +1016,10 @@ const audited = (c, actor, action, detail, ip = '') =>
  * columns (video_*, job_*, deleted_at, rev): the gifts here, a shop entry effect's video (shop-items.mjs adds
  * shop_items). `what` names the row in the audit and the logs.
  */
-const VIDEO_TABLES = [{ table: 'custom_gifts', rev: 'custom_gift_rev', what: 'gift', refresh: () => refreshCustomGifts() }];
+const VIDEO_TABLES = [
+  { table: 'custom_gifts', rev: 'custom_gift_rev', what: 'gift', refresh: () => refreshCustomGifts() },
+  { table: 'gift_openings', rev: 'custom_gift_rev', what: 'gift_opening', refresh: () => refreshCustomGifts() },
+];
 export function addVideoTable(t) {
   if (!VIDEO_TABLES.some((x) => x.table === t.table)) VIDEO_TABLES.push(Object.freeze({ ...t }));
 }
@@ -1314,6 +1342,17 @@ export async function videoOf(v) {
   if (o.kind === 'source') return { kind: 'source', ...(await checkSource(url, o.fill)), opaque };
   throw new HttpError(400, 'Video hazır yığılmış MP4 (stacked) ya da saydam kaynak (source) olmalı');
 }
+/** A gift's opening video off (`c`: the save's transaction); its files, for removeFiles after the commit. */
+async function dropOpening(c, id) {
+  const r = (await c.query('SELECT * FROM gift_openings WHERE id = $1 FOR UPDATE', [id])).rows[0];
+  if (!r) return [];
+  await c.query(
+    `UPDATE gift_openings SET video_url = NULL, video_bytes = NULL, video_ms = NULL, video_v = NULL, video_link = NULL, job_status = NULL, job_source = NULL,
+            job_error = NULL, job_tries = 0, job_fill = NULL, job_preview = NULL, updated_at = now(), rev = nextval('custom_gift_rev') WHERE id = $1`,
+    [id],
+  );
+  return [r.video_url, r.job_source, r.job_preview];
+}
 /** The unique name index lost a race: the same answer as nameFree. */
 async function saving(fn) {
   try {
@@ -1369,6 +1408,8 @@ const auditOf = (r) =>
     ...(r.video_off ? { videoOff: true } : {}),
     ...(r.global ? { global: true } : {}),
     ...(r.fx_layer ? { layer: r.fx_layer } : {}),
+    ...(r.fx_place ? { place: r.fx_place } : {}),
+    ...(r.fx_hit_ms ? { hitMs: r.fx_hit_ms } : {}),
     ...(r.soon !== null && r.soon !== undefined ? { soon: r.soon } : {}),
     ...(r.proposal !== null && r.proposal !== undefined ? { proposal: r.proposal } : {}),
     ...(r.rel_level !== null && r.rel_level !== undefined ? { relLevel: r.rel_level } : {}),
@@ -1439,6 +1480,7 @@ const changedOf = (r) =>
         ...(r.video_url !== null || r.video_off || r.job_status !== null ? ['video'] : []),
         ...(r.global ? ['global'] : []),
         ...(r.fx_layer ? ['layer'] : []),
+        ...(r.fx_place || r.fx_hit_ms || snap.openings.get(r.id)?.video_url ? ['place'] : []),
         ...(r.soon !== null && r.soon !== undefined ? ['soon'] : []),
         ...(r.proposal !== null && r.proposal !== undefined ? ['proposal'] : []),
         ...(r.rel_level !== null && r.rel_level !== undefined ? ['relLevel'] : []),
@@ -1466,6 +1508,9 @@ const customView = (x, sent) => ({
   mark: storedMark(x) ?? null,
   global: x.global === true,
   layer: x.fx_layer ?? 'front',
+  place: x.fx_place ?? 'middle',
+  hitMs: x.fx_hit_ms ?? null,
+  opening: openingView(snap.openings.get(x.id)),
   proposal: x.proposal === true,
   relLevel: Number(x.rel_level ?? 0),
   icon: x.icon_url,
@@ -1503,6 +1548,9 @@ function appView(id, x, sent) {
     mark: g.mark,
     global: g.global,
     layer: g.layer ?? 'front',
+    place: g.place ?? 'middle',
+    hitMs: g.hitMs ?? null,
+    opening: openingView(snap.openings.get(id)),
     soon: g.soon,
     proposal: g.proposal,
     relLevel: g.relLevel ?? 0,
@@ -1624,7 +1672,7 @@ const writeLimit = (a) => limit(`gifts-admin:${a.id}`, 60, 'Çok fazla deneme, b
  * What POST /api/admin/gifts/reset can give back to one of the app's gifts; without `fields`, all but its place (an
  * ordered shelf keeps its order). Its place goes back with its shelf when it was moved to another one.
  */
-const RESET = ['name', 'emoji', 'price', 'cat', 'enabled', 'sort', 'icon', 'video', 'mark', 'global', 'layer', 'soon', 'proposal', 'relLevel'];
+const RESET = ['name', 'emoji', 'price', 'cat', 'enabled', 'sort', 'icon', 'video', 'mark', 'global', 'layer', 'place', 'soon', 'proposal', 'relLevel'];
 /**
  * Katman (308): `b.layer` 'front' (over everything, as every gift before; stored as null) or 'back' (over the room's
  * background, under its mics and chat); undefined when the body doesn't say.
@@ -1633,6 +1681,22 @@ function layerOf(b) {
   if (b.layer === undefined) return undefined;
   if (b.layer !== 'front' && b.layer !== 'back') throw new HttpError(400, 'Katman seçimi geçersiz');
   return b.layer === 'back' ? 'back' : null;
+}
+/**
+ * Nerede oynasın (361): `b.place` 'middle' (the middle of the screen, as every gift before; stored as null) or 'seat'
+ * (small over each receiver's photo on their mic); undefined when the body doesn't say.
+ */
+function placeOf(b) {
+  if (b.place === undefined) return undefined;
+  if (b.place !== 'middle' && b.place !== 'seat') throw new HttpError(400, 'Oynama yeri seçimi geçersiz');
+  return b.place === 'seat' ? 'seat' : null;
+}
+/** Çarpma anı (361): `b.hitMs` when in the video the gift hits, 1–60000 ms; null: the app's own guess. */
+function hitOf(b) {
+  if (b.hitMs === undefined) return undefined;
+  if (b.hitMs === null) return null;
+  if (!Number.isInteger(b.hitMs) || b.hitMs < 1 || b.hitMs > 60_000) throw new HttpError(400, 'Çarpma anı geçersiz: en çok 60 saniye');
+  return b.hitMs;
 }
 /** İlişki Hediyesi (155): `b.relLevel` 0 (none) or the Kalp Seviyesi 1–10 it needs; undefined when the body doesn't say. */
 function relLevelOf(b) {
@@ -1800,6 +1864,10 @@ async function updateApp(req, a, id, b) {
   if (global !== undefined) next.global = global;
   const layer = layerOf(b);
   if (layer !== undefined) next.layer = layer;
+  const place = placeOf(b);
+  if (place !== undefined) next.place = place;
+  const hitMs = hitOf(b);
+  if (hitMs !== undefined) next.hitMs = hitMs;
   // The app's picture as the panel shows it, or null: back to it. Another address: a new icon.
   if (b.icon !== undefined) {
     if (b.icon === null || b.icon === artUrl('gifts', id)) {
@@ -1837,6 +1905,8 @@ async function updateApp(req, a, id, b) {
       if (next.mark !== undefined) for (const [col, v] of Object.entries(next.mark)) set(col, v);
       if (next.global !== undefined) set('global', next.global);
       if (next.layer !== undefined) set('fx_layer', next.layer);
+      if (next.place !== undefined) set('fx_place', next.place);
+      if (next.hitMs !== undefined) set('fx_hit_ms', next.hitMs);
       if (next.soon !== undefined) set('soon', next.soon);
       if (next.proposal !== undefined) set('proposal', next.proposal);
       if (next.relLevel !== undefined) set('rel_level', next.relLevel);
@@ -2082,6 +2152,8 @@ export const customGiftRoutes = {
     const mark = markCols(b.mark ?? null);
     const global = globalSave(b, { price }) ?? null;
     const layer = layerOf(b) ?? null;
+    const place = placeOf(b) ?? null;
+    const hitMs = hitOf(b) ?? null;
     const proposal = proposalOf(b, cat) ?? null;
     const relLevel = relLevelOf(b) ?? 0;
     // Made for a season (`season`: { id, year? }, Sezonluk › Ürün ekle): linked in the same transaction, closed unless said.
@@ -2100,11 +2172,11 @@ export const customGiftRoutes = {
         const first = await firstSort(c, categoryId ?? cat);
         const r = await c.query(
           `INSERT INTO custom_gifts (id, name, emoji, price, cat, min_svip, sort, enabled, icon_url, video_url, video_bytes, video_ms, video_v, job_status, job_source, job_fill,
-                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global, min_rank, proposal, rel_level, fx_layer, category_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30) RETURNING *`,
+                                     created_by, updated_by, icon_link, video_link, job_opaque, mark_role, mark_kind, mark_hours, mark_minutes, global, min_rank, proposal, rel_level, fx_layer, category_id, fx_place, fx_hit_ms)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32) RETURNING *`,
           [id, name, emoji, price, cat, minSvip, first, season ? b.enabled === true : b.enabled !== false, icon.url, stacked?.url ?? null, stacked?.bytes ?? null, stacked?.ms ?? null, stacked?.v ?? null,
             video?.kind === 'source' ? 'processing' : null, video?.kind === 'source' ? video.url : null, video?.kind === 'source' ? video.fill : null, a.id, iconLink, videoLink,
-            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global, minRank, proposal, relLevel, layer, categoryId],
+            video?.kind === 'source' && video.opaque, mark.mark_role === 'none' ? null : mark.mark_role, mark.mark_kind, mark.mark_hours, mark.mark_minutes, global, minRank, proposal, relLevel, layer, categoryId, place, hitMs],
         );
         await checkMarkPrices(c, r.rows[0]);
         await audited(c, a.id, 'gift.create', { gift: id, before: null, after: auditOf(r.rows[0]), ...panelDetail(a) }, clientIp(req));
@@ -2161,6 +2233,10 @@ export const customGiftRoutes = {
     if (global !== undefined) next.global = global;
     const layer = layerOf(b);
     if (layer !== undefined) next.layer = layer;
+    const place = placeOf(b);
+    if (place !== undefined) next.place = place;
+    const hitMs = hitOf(b);
+    if (hitMs !== undefined) next.hitMs = hitMs;
     const proposal = proposalOf(b, cat);
     if (proposal !== undefined) next.proposal = proposal;
     const relLevel = relLevelOf(b);
@@ -2199,6 +2275,8 @@ export const customGiftRoutes = {
         if (next.mark !== undefined) for (const [col, v] of Object.entries(next.mark)) set(col, v);
         if (next.global !== undefined) set('global', next.global);
         if (next.layer !== undefined) set('fx_layer', next.layer);
+        if (next.place !== undefined) set('fx_place', next.place);
+        if (next.hitMs !== undefined) set('fx_hit_ms', next.hitMs);
         if (next.soon !== undefined) set('soon', next.soon);
         if (next.proposal !== undefined) set('proposal', next.proposal);
         if (next.relLevel !== undefined) set('rel_level', next.relLevel);
@@ -2291,6 +2369,45 @@ export const customGiftRoutes = {
   },
 
   /**
+   * Açılış videosu: plays once over the whole screen, then the gift's own video over its receivers (place 'seat'; kept but
+   * not played while the gift plays in the middle). Checked and converted as a gift's video; null takes it off.
+   */
+  async 'POST /api/admin/gifts/opening'(req) {
+    const a = await admin(req);
+    writeLimit(a);
+    const b = await readJson(req, 4096);
+    const id = idOf(b.id, { app: true });
+    const video = await videoOf(b.video);
+    if (video === undefined) throw new HttpError(400, 'Açılış videosu yok');
+    const link = linkField(b.videoLink) ?? null;
+    const drop = [];
+    await tx(async (c) => {
+      // An app's own gift has a row only once it was changed.
+      const g = (await c.query('SELECT 1 FROM custom_gifts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rowCount;
+      if (!g && !GIFTS.has(id)) throw new HttpError(404, 'Hediye bulunamadı');
+      await c.query('INSERT INTO gift_openings (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [id]);
+      const r = (await c.query('SELECT * FROM gift_openings WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      if (video?.kind === 'source') {
+        // The video in use plays on until the new one is ready.
+        await c.query(
+          `UPDATE gift_openings SET job_source = $2, job_fill = $3, job_opaque = $4, video_link = $5, job_status = 'processing', job_error = NULL, job_tries = 0,
+                  job_at = now(), job_preview = NULL, updated_at = now(), rev = nextval('custom_gift_rev') WHERE id = $1`,
+          [id, video.url, video.fill, video.opaque, link],
+        );
+        drop.push(r.job_source, r.job_preview);
+      } else {
+        drop.push(...(await dropOpening(c, id)));
+        if (video) await c.query('UPDATE gift_openings SET video_url = $2, video_bytes = $3, video_ms = $4, video_v = $5, video_link = $6 WHERE id = $1', [id, video.url, video.bytes, video.ms, video.v, link]);
+      }
+      await audited(c, a.id, 'gift.opening', { gift: id, before: r.video_url ?? null, after: video?.url ?? null, ...(video ? { kind: video.kind } : {}), ...(link ? { link } : {}), ...panelDetail(a) }, clientIp(req));
+    });
+    removeFiles(drop.filter((u) => u && u !== video?.url));
+    await refreshCustomGifts();
+    if (video?.kind === 'source') kickJobs();
+    return { gift: await oneGift(id) };
+  },
+
+  /**
    * An app's own gift back to the app's values: `fields` of RESET (cat with its VIP level, and its place when it was
    * on another shelf), or all of them but its place. Its replaced files go. Nothing to do for one never changed.
    */
@@ -2311,6 +2428,7 @@ export const customGiftRoutes = {
     await saving(() =>
       tx(async (c) => {
         const r = (await c.query('SELECT * FROM custom_gifts WHERE id = $1 FOR UPDATE', [id])).rows[0];
+        if (fields.includes('place')) drop.push(...(await dropOpening(c, id)));
         if (!r) return;
         const sets = [];
         if (fields.includes('name')) sets.push('name = NULL');
@@ -2321,6 +2439,7 @@ export const customGiftRoutes = {
         if (fields.includes('mark')) sets.push('mark_role = NULL', 'mark_kind = NULL', 'mark_hours = NULL', 'mark_minutes = NULL');
         if (fields.includes('global')) sets.push('global = NULL');
         if (fields.includes('layer')) sets.push('fx_layer = NULL');
+        if (fields.includes('place')) sets.push('fx_place = NULL', 'fx_hit_ms = NULL');
         if (fields.includes('soon')) sets.push('soon = NULL');
         if (fields.includes('proposal')) sets.push('proposal = NULL');
         if (fields.includes('relLevel')) sets.push('rel_level = NULL');
@@ -2353,9 +2472,11 @@ export const customGiftRoutes = {
     const b = await readJson(req, 1024);
     if (typeof b.id === 'string' && GIFTS.has(b.id)) throw new HttpError(400, 'Uygulamanın kendi hediyesi silinemez: raftan kaldırabilir ya da orijinaline döndürebilirsin');
     const id = idOf(b.id);
+    let opening = [];
     const r = await tx(async (c) => {
       const r = (await c.query('SELECT * FROM custom_gifts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!r) throw new HttpError(404, 'Hediye bulunamadı');
+      opening = await dropOpening(c, id);
       await c.query(
         "UPDATE custom_gifts SET deleted_at = now(), enabled = false, job_status = NULL, job_source = NULL, job_error = NULL, job_preview = NULL, updated_by = $2, updated_at = now(), rev = nextval('custom_gift_rev') WHERE id = $1",
         [id, a.id],
@@ -2364,7 +2485,7 @@ export const customGiftRoutes = {
       await audited(c, a.id, 'gift.delete', { gift: id, before: auditOf(r), after: null, ...panelDetail(a) }, clientIp(req));
       return r;
     });
-    removeFiles([r.icon_url, r.video_url, r.job_source, r.job_preview].filter(Boolean));
+    removeFiles([r.icon_url, r.video_url, r.job_source, r.job_preview, ...opening].filter(Boolean));
     await refreshCustomGifts();
     await refreshCalendar();
     return { deleted: true };

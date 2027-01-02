@@ -48,12 +48,16 @@ export const CHANNELS = {
   toptan: { label: 'Toptan alım', lock: 'jeton' },
   bozdurma: { label: 'Elmas bozdurma', lock: 'jeton' },
   cevir: { label: 'Elmastan çevrildi', lock: 'jeton' },
-  // Daily check-in, tasks, İlk adımlar: spent only in the shop (spendCoins `use`), so never gifted.
+  // Reward coins spent only in the shop (spendCoins `use`), so never gifted. Nothing gives them since 2 Jan 2027: the lots
+  // people had became 'gorev' (migration 357).
   odul: { label: 'Ödül jetonu', lock: 'store' },
   // Hoş geldin jetonu (referrals.mjs): a normal coin since 11 Dec 2026 (owners: people should try gifts), spent anywhere.
   hosgeldin: { label: 'Hoş geldin jetonu', lock: 'store' },
   // Davet ödülü (referrals.mjs): a normal coin since 12 Dec 2026 (owners: like the welcome coins), spent anywhere.
   davet: { label: 'Davet ödülü', lock: 'store' },
+  // Görev ödülü and Aile sandığı (call-log.mjs, family-more.mjs): normal coins since 2 Jan 2027 (owners: people were told
+  // "only in the shop" when they gifted), spent anywhere; what they pay for never counts for Cömertlik.
+  gorev: { label: 'Görev ve sandık ödülü', lock: 'store' },
   // Prize coins: Oda roketi's (room-rocket.mjs), Rüzgâr's daily free turn (wind.mjs) and Şanslı hediye's rewards (lucky.mjs; the id is theirs, older than
   // the rocket): spent like any coin; what they pay for never counts for Cömertlik. A neutral label: both show it.
   ugurlu: { label: 'Kazanılan ödül', lock: 'store' },

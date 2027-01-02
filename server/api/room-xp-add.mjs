@@ -11,6 +11,7 @@
 // the gift adds the owner's pending rows (boss-seat.mjs bossGift).
 import { db, env } from './core.mjs';
 import { announceRoom } from './live.mjs';
+import { celebrateRoomLevel } from './room-celebrate.mjs';
 import { liveKitName, roomLevel } from './rooms.mjs';
 
 /** A pending row older than this is the sweep's (its gift's own add is long done or never came). */
@@ -44,7 +45,11 @@ export async function addHeldRoomXp(owner, eventIds) {
       [owner, eventIds],
     );
     const x = r.rows[0];
-    return !!x && roomLevel(Number(x.room_xp)) > roomLevel(Number(x.room_xp) - Number(x.added));
+    const level = x ? roomLevel(Number(x.room_xp)) : 0;
+    if (!x || level <= roomLevel(Number(x.room_xp) - Number(x.added))) return false;
+    // Seviye kutlaması (room-celebrate.mjs): told to everyone from the level the panel opens it at. Not waited for.
+    void celebrateRoomLevel(owner, level);
+    return true;
   } catch (e) {
     console.error('room xp', String(e?.message ?? e).slice(0, 200));
     return false;

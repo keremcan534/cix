@@ -30,13 +30,11 @@ describe('Sesli mesaj: mikrofon', () => {
   });
 
   test('oda ya da görüşme varken kayıt ve dinleme yok, Türkçe sebebiyle', () => {
-    assert.equal(audioBusy('record', false, false), null);
-    assert.equal(audioBusy('play', false, false), null);
-    assert.match(audioBusy('record', true, false)!.text, /Odadayken sesli mesaj kaydedilemez/);
+    assert.equal(audioBusy('record', false), null);
+    assert.equal(audioBusy('play', false), null);
+    assert.match(audioBusy('record', true)!.text, /Görüşme sürerken/);
     // Owners, 30 Dec 2026: a message plays in a room, which is quiet until it is over (lib/other-sound).
-    assert.equal(audioBusy('play', true, false), null);
-    assert.match(audioBusy('play', true, true)!.title, /Görüşmedesin/);
-    assert.match(audioBusy('play', false, true)!.title, /Görüşmedesin/);
+    assert.match(audioBusy('play', true)!.title, /Görüşmedesin/);
   });
 
   test('aynı anda tek ses çalar', () => {

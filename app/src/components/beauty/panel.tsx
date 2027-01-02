@@ -8,11 +8,12 @@ import { Image, Pressable, ScrollView, View, type ScrollViewInstance } from 'rea
 import { ICONS, LOOK_ART } from '@/components/beauty/art';
 import { BeautySlider } from '@/components/beauty/slider';
 import { Text } from '@/components/text';
-import { EMPTY, GROUPS, ITEMS, itemOf, LOOK_GROUPS, LOOKS, lookOf, lookStrength, SETS, setOf, setStrength, withLook, withLookStrength, withSet, withSetStrength, withValue, type BeautyId, type BeautyState, type LookId, type SetId } from '@/lib/beauty-core';
+import { EMPTY, GROUPS, ITEMS, itemOf, LOOK_GROUPS, LOOKS, lookOf, lookStrength, SETS, setOf, setStrength, withLook, withLookStrength, withSet, withSetStrength, withValue, withZoom, ZOOM_MOST, zoomOf, type BeautyId, type BeautyState, type LookId, type SetId } from '@/lib/beauty-core';
 import { tapHaptic } from '@/lib/haptics';
 import { colors, tonedSheet } from '@/theme';
+import { hasZoom } from '../../../modules/similar-beauty';
 
-type Tab = 'guzellik' | 'filtre';
+type Tab = 'guzellik' | 'filtre' | 'yakinlik';
 /** What the slider moves on the Güzellik tab: a ready set or one setting. */
 type Pick = { set: SetId } | { item: BeautyId } | null;
 
@@ -27,13 +28,18 @@ export function BeautyPanel({ state, onChange, onCompare }: { state: BeautyState
   const ready = useMemo(() => setOf(state), [state]);
   const [pick, setPick] = useState<Pick>(() => (ready ? { set: ready.id } : { item: 'smooth' }));
   const beauty = tab === 'guzellik';
+  const near = tab === 'yakinlik';
+  const zoom = zoomOf(state);
+  const zoomTo = (v: number) => (tapHaptic(), onChange(withZoom(state, v), true));
 
   const set = beauty && pick && 'set' in pick ? pick.set : null;
   const item = beauty && pick && 'item' in pick ? itemOf(pick.item) : null;
-  const look = beauty ? null : lookOf(state.look);
+  const look = beauty || near ? null : lookOf(state.look);
   // A set's slider keeps the finger's own number: two strengths can round to the same settings.
   const [setAt, setSetAt] = useState(100);
-  const slider = set
+  const slider = near
+    ? { name: 'Yakınlaştır', value: Math.round(((zoom - 1) / (ZOOM_MOST - 1)) * 100), said: times(zoom), both: false, move: (v: number, done: boolean) => onChange(withZoom(state, 1 + (v / 100) * (ZOOM_MOST - 1)), done) }
+    : set
     ? { name: SETS.find((x) => x.id === set)!.name, value: ready?.id === set ? (withSet(state, set, setAt).values.smooth === state.values.smooth ? setAt : ready.strength) : setAt, both: false, move: (v: number, done: boolean) => (setSetAt(v), onChange(withSetStrength(state, set, v), done)) }
     : item
       ? { name: item.name, value: state.values[item.id] ?? 0, both: !!item.both, move: (v: number, done: boolean) => onChange(withValue(state, item.id, v), done) }
@@ -41,10 +47,11 @@ export function BeautyPanel({ state, onChange, onCompare }: { state: BeautyState
         ? { name: look.name, value: lookStrength(state, look.id), both: false, move: (v: number, done: boolean) => onChange(withLookStrength(state, look.id, v), done) }
         : null;
 
-  const dirty = beauty ? Object.keys(state.values).length > 0 : !!state.look;
+  const dirty = near ? zoom !== 1 : beauty ? Object.keys(state.values).length > 0 : !!state.look;
   const reset = () => {
     tapHaptic();
-    if (beauty) {
+    if (near) onChange(withZoom(state, 1), true);
+    else if (beauty) {
       onChange({ ...state, values: EMPTY.values }, true);
       if (set) setPick(null);
     } else onChange(withLook(state, null), true);
@@ -72,7 +79,7 @@ export function BeautyPanel({ state, onChange, onCompare }: { state: BeautyState
               <Text style={s.valueName} numberOfLines={1}>
                 {slider.name}
               </Text>
-              <Text style={s.value}>{slider.value > 0 && slider.both ? `+${slider.value}` : slider.value}</Text>
+              <Text style={s.value}>{'said' in slider ? slider.said : slider.value > 0 && slider.both ? `+${slider.value}` : slider.value}</Text>
             </View>
             <BeautySlider value={slider.value} both={slider.both} label={slider.name} onChange={slider.move} />
           </>
@@ -86,7 +93,8 @@ export function BeautyPanel({ state, onChange, onCompare }: { state: BeautyState
 
       <View style={s.tabs}>
         <TabName text="Güzellik" on={beauty} onPress={() => setTab('guzellik')} />
-        <TabName text="Filtre" on={!beauty} onPress={() => setTab('filtre')} />
+        <TabName text="Filtre" on={tab === 'filtre'} onPress={() => setTab('filtre')} />
+        {hasZoom() && <TabName text="Yakınlaştır" on={near} onPress={() => setTab('yakinlik')} />}
         <View style={{ flex: 1 }} />
         <Pressable onPress={reset} disabled={!dirty} hitSlop={8} style={[s.reset, !dirty && { opacity: 0.4 }]} accessibilityRole="button" accessibilityState={{ disabled: !dirty }}>
           <Ionicons name="refresh" size={14} color="#fff" />
@@ -94,7 +102,21 @@ export function BeautyPanel({ state, onChange, onCompare }: { state: BeautyState
         </Pressable>
       </View>
 
-      {beauty ? (
+      {near ? (
+        <View style={s.zoom}>
+          <Pressable onPress={() => zoomTo(zoom - 0.1)} disabled={zoom <= 1} hitSlop={6} style={[s.well, zoom <= 1 && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel="Uzaklaştır">
+            <Ionicons name="remove" size={22} color="#fff" />
+          </Pressable>
+          {[1, 1.5, 2, 3].map((z) => (
+            <Pressable key={z} onPress={() => zoomTo(z)} hitSlop={4} style={[s.near, zoom === z && s.groupOn]} accessibilityRole="button" accessibilityState={{ selected: zoom === z }}>
+              <Text style={[s.groupText, zoom === z && s.groupTextOn]}>{times(z)}</Text>
+            </Pressable>
+          ))}
+          <Pressable onPress={() => zoomTo(zoom + 0.1)} disabled={zoom >= ZOOM_MOST} hitSlop={6} style={[s.well, zoom >= ZOOM_MOST && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel="Yakınlaştır">
+            <Ionicons name="add" size={22} color="#fff" />
+          </Pressable>
+        </View>
+      ) : beauty ? (
         <Row key="b" groups={BEAUTY_GROUPS} counts={[SETS.length + 1, ...GROUPS.map((g) => ITEMS.filter((i) => i.group === g).length)]} cell={ITEM_W}>
           <Cell name="Yok" icon={ICONS.none} on={!pick && !Object.keys(state.values).length} onPress={() => onSet(null)} />
           {SETS.map((x) => (
@@ -115,6 +137,8 @@ export function BeautyPanel({ state, onChange, onCompare }: { state: BeautyState
     </View>
   );
 }
+
+const times = (z: number) => `${String(z).replace('.', ',')}×`;
 
 /** The groups' names over one long row: a name takes the row to its group, and the row's place marks its name. */
 function Row({ groups, counts, cell, start = 0, children }: { groups: readonly string[]; counts: number[]; cell: number; start?: number; children: React.ReactNode }) {
@@ -242,6 +266,9 @@ const s = tonedSheet({
   groupText: { color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '700' },
   groupTextOn: { color: '#fff' },
   row: { paddingHorizontal: 10, paddingBottom: 6 },
+  // As tall as the other tabs' rows, so the panel doesn't jump.
+  zoom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 126 },
+  near: { height: 34, minWidth: 46, paddingHorizontal: 10, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.10)' },
   cell: { width: ITEM_W, alignItems: 'center', gap: 4, height: 80 },
   well: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.10)', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   wellOn: { borderColor: colors.primaryText, backgroundColor: 'rgba(255,255,255,0.06)' },

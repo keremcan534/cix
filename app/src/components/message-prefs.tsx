@@ -1,6 +1,7 @@
 // The smiley beside Mesajlar's filters: which calls I take and which messages show a notification on my phone. The
 // server keeps and enforces the choices (server/api/privacy.mjs); each is saved as soon as it moves (lib/live/privacy).
-// Message notifications and Otomatik mesaj's choices are no longer offered here (owners, 26 Nov 2026).
+// Message notifications are no longer offered here (owners, 26 Nov 2026). A man also switches the conversation starts
+// sent in his name (owners, 1 Jan 2027: on for everyone, "isteyen kapatsın").
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
@@ -9,6 +10,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Switch } from '@/components/luxe-switch';
 import { Text } from '@/components/text';
+import { showAlert } from '@/lib/alert';
+import { message } from '@/lib/live';
+import { setAutoChoice, useAutoMe } from '@/lib/live/auto-chat';
 import { useLivePrivacy, usePrivacySetter } from '@/lib/live/privacy';
 import { useApp } from '@/store';
 import { makeStyles, SCRIM, useTheme } from '@/theme';
@@ -22,8 +26,34 @@ const ROWS: { key: PrefKey; icon: IconName; title: string; sub: string; men?: bo
   { key: 'matchCards', icon: 'heart', title: 'Tanışma isteği al', sub: 'Kapalıyken “Biri seninle tanışmak istiyor” kartı çıkmaz.', men: true },
   { key: 'voiceCalls', icon: 'call', title: 'Sesli arama kabul et', sub: 'Kapalıyken kimse seni sesli arayamaz.' },
   { key: 'videoCalls', icon: 'videocam', title: 'Görüntülü arama kabul et', sub: 'Kapalıyken kimse seni görüntülü arayamaz.' },
-  // Turning message notifications or automatic messages off is no longer offered here (owners, 26 Nov 2026).
 ];
+
+/** Conversation starts in my name (server/api/auto-chat.mjs): a man's, while the owners have them on. */
+function OpenerRow() {
+  const o = useAutoMe()?.opener;
+  const { colors } = useTheme();
+  const s = useStyles();
+  const [busy, setBusy] = useState(false);
+  if (!o?.on) return null;
+  const change = (v: boolean) => {
+    setBusy(true);
+    setAutoChoice('autoOpener', v)
+      .catch((e) => showAlert('Kaydedilemedi', message(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <View style={s.row}>
+      <View style={s.icon}>
+        <Ionicons name="sparkles" size={19} color={colors.primaryText} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={s.rowTitle}>Sohbet başlangıcı</Text>
+        <Text style={s.rowSub}>Açıkken senin adına ücretsiz “Merhaba” mesajları gider. Jeton düşmez.</Text>
+      </View>
+      <Switch value={o.sending} disabled={busy} accessibilityLabel="Sohbet başlangıcı" onValueChange={change} />
+    </View>
+  );
+}
 
 function PrefsSheet({ onClose }: { onClose: () => void }) {
   const { settings, me } = useApp();
@@ -57,6 +87,7 @@ function PrefsSheet({ onClose }: { onClose: () => void }) {
             </View>
           );
         })}
+        <OpenerRow />
       </View>
     </Modal>
   );

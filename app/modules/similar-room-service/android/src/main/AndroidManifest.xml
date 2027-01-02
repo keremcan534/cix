@@ -4,6 +4,9 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <!-- My camera on a camera seat stays on behind other apps (owners, 1 Jan 2027). Google Play asks for its declaration:
+       docs/KAMERA_ARKA_PLAN.md. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <!-- The room's bubble over other apps while the app is in the background (RoomBubble); the user turns it on in the
@@ -13,6 +16,6 @@
     <service
       android:name="expo.modules.similarroomservice.RoomAudioService"
       android:exported="false"
-      android:foregroundServiceType="microphone|mediaPlayback" />
+      android:foregroundServiceType="microphone|mediaPlayback|camera" />
   </application>
 </manifest>

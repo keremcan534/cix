@@ -1,12 +1,25 @@
 // Ajanstan ayrılma, step 1 (migrations/237_agency_leaves.sql, agency-lib.mjs leave_policy / transfer_policy.enabled)
 // against a real Postgres: a streamer's transfer is closed by default (the centre moves her on a Destek request), the
 // leave policy is validated, and /api/agency/me says what is open.
-import { describe, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 
 import { rnd, startApi } from './harness.mjs';
 
-const h = startApi({ AGENCY_JOBS: '0', ALLOW_TEST_TOPUP: '0' });
+const pushed = [];
+const expo = http.createServer((req, res) => {
+  let b = '';
+  req.on('data', (c) => (b += c)).on('end', () => {
+    const list = [].concat(JSON.parse(b || '[]'));
+    pushed.push(...list);
+    res.end(JSON.stringify({ data: list.map(() => ({ status: 'ok' })) }));
+  });
+});
+await new Promise((r) => expo.listen(0, '127.0.0.1', r));
+after(() => expo.close());
+
+const h = startApi({ AGENCY_JOBS: '0', ALLOW_TEST_TOPUP: '0', PUSH_ENABLED: '1', PUSH_URL: `http://127.0.0.1:${expo.address().port}/push` });
 const { call, signUp } = h;
 const q = async (sql, vals = []) => (await h.sql.query(sql, vals)).rows;
 const CLOSED = "Transfer şimdilik kapalı. Bir ajansa geçmek için Destek'e yaz; yönetim seni taşır.";
@@ -246,6 +259,55 @@ describe('Ajanstan ayrılma: ajans kararı', () => {
     }
     ok(await DO.post('/api/agency/staff/set', { id: D.id, user: staff.id, extra: ['leaves.manage'] }), 'yetkili personel');
     ok(await DO.post('/api/agency/staff/set', { id: D.id, user: plain.id, extra: [] }), 'yetkisiz personel');
+  });
+
+  // Owners, 1 Jan 2027: the Talepler tab's number left the leave requests out, so an owner could miss one.
+  test('Talepler sayısı cevap bekleyen ayrılma talebini sayar; yetkisiz personelde saymaz', async () => {
+    const count = async (who) => ok(await who.get(`/api/agency/overview?id=${D.id}`)).counts.pending_requests;
+    const [s] = [await account('Sayılan yayıncı')];
+    await join(s, D);
+    const [own, allowed, other] = [await count(DO), await count(staff), await count(plain)];
+    const l = await ask(s);
+    assert.equal(await count(DO), own + 1);
+    assert.equal(await count(staff), allowed + 1);
+    assert.equal(await count(plain), other, 'göremediği talep sayıda da yok');
+    ok(await decide(DO, D, l.id, { mode: 'paid', fee: 100 }));
+    assert.equal(await count(DO), own, 'ücret yazıldı: sıra yayıncıda');
+  });
+
+  // Owners, 2 Jan 2027: the office shows leave requests in red, so they come apart from the joins.
+  test('cevap bekleyen ayrılma talepleri ayrı sayılır (kırmızı uyarı); yetkisiz personelde sıfır', async () => {
+    const count = async (who) => ok(await who.get(`/api/agency/overview?id=${D.id}`)).counts.pending_leaves;
+    const s = await account('Kırmızı yayıncı');
+    await join(s, D);
+    const own = await count(DO);
+    const l = await ask(s);
+    assert.equal(await count(DO), own + 1);
+    assert.equal(await count(plain), 0);
+    ok(await decide(DO, D, l.id, { mode: 'paid', fee: 100 }));
+    assert.equal(await count(DO), own);
+  });
+
+  test('ajans sahibinin bildirimi ajansını taşır (Talepler açılsın), yayıncınınki taşımaz', async () => {
+    const phone = async (who) => {
+      const token = `ExponentPushToken[${rnd(12)}]`;
+      ok(await who.post('/api/push/register', { token, platform: 'android' }), 'telefon');
+      return async () => {
+        for (let i = 0; i < 50; i++) {
+          const n = pushed.find((p) => p.to === token && p.data?.type === 'agency_leave');
+          if (n) return n.data;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        throw new Error('bildirim gelmedi');
+      };
+    };
+    const s = await account('Bildirilen yayıncı');
+    await join(s, D);
+    const [toOwner, toHer] = [await phone(DO), await phone(s)];
+    const l = await ask(s);
+    assert.equal((await toOwner()).agency, D.id);
+    ok(await decide(DO, D, l.id, { mode: 'paid', fee: 100 }));
+    assert.equal((await toHer()).agency, undefined);
   });
 
   test('sahip ücretsiz seçer: yayıncı hemen ayrılır, outcome free', async () => {

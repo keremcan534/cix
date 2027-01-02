@@ -37,7 +37,8 @@ import { RULES, pct } from '@/data/rules';
 import { useCell, type ReadCell } from '@/lib/cell';
 import { sheetClosed } from '@/lib/closed-sheet';
 import { showAlert } from '@/lib/alert';
-import { liveBossMinLevel, liveMemberLimit, liveMicMinLevel, liveStaffCapText, liveStaffLimit } from '@/lib/live/catalog-live';
+import { rightLevel } from '@/data/room-level-values';
+import { LEVEL_CLOSED, liveBossMinLevel, liveMemberLimit, liveMicMinLevel, liveStaffCapText, liveStaffLimit } from '@/lib/live/catalog-live';
 import { roomLevelProgress } from '@/lib/room-level-perks';
 import { roomTableOf } from '@/lib/levels-live-core';
 import { useLevels } from '@/lib/live/levels-live';
@@ -917,7 +918,8 @@ export function RoomSettingsScreen({
 }) {
   const [picker, setPicker] = useState<Picker>(null);
   const close = () => setPicker(null);
-  const lockOpen = level >= LOCK_MIN_LEVEL || lockRight;
+  const lockLevel = rightLevel('lock', LOCK_MIN_LEVEL);
+  const lockOpen = (lockLevel !== null && level >= lockLevel) || lockRight;
   // The levels as the server's catalog says (Canlı ayarlar › Oda seviyeleri), else the app's own.
   const micMin = liveMicMinLevel();
   const bossMin = liveBossMinLevel();
@@ -950,15 +952,15 @@ export function RoomSettingsScreen({
           <Row label="Oda tipi" value={typeInfo.name} valueArt={ROOM_TYPE_ART[typeInfo.id]} onPress={() => setPicker('type')} locked={ownerLock} />
           {(!live || live.setTheme) && <Row label="Oda teması" value={shown(roomThemeInfo(live?.theme ?? room.theme).name)} valueArt={ROOM_THEME_ART[roomThemeInfo(live?.theme ?? room.theme).id]} onPress={() => setPicker('theme')} />}
           {live?.canLock ? (
-            <LiveLock live={live} lockOpen={lockOpen} level={level} />
+            <LiveLock live={live} lockOpen={lockOpen} lockLevel={lockLevel} level={level} />
           ) : live ? (
             <Row label="Oda kilitli" value={live.locked ? 'Kilitli' : 'Açık'} hint="Yalnız oda sahibi değiştirir" />
           ) : (
             <Row
               label="Oda kilitli"
-              hint={lockOpen ? undefined : `Lv.${LOCK_MIN_LEVEL}, VIP ya da Rütbe ile açılır`}
+              hint={lockOpen ? undefined : lockLevel === null ? 'VIP ya da Rütbe ile açılır' : `Lv.${lockLevel}, VIP ya da Rütbe ile açılır`}
               toggle={{ value: room.locked, onChange: (v) => update({ locked: v }) }}
-              locked={lockOpen ? undefined : `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada, VIP ya da Rütbe ile açılır. Şu an Lv.${level}.`}
+              locked={lockOpen ? undefined : lockLevel === null ? 'Oda kilidi VIP ya da Rütbe ile açılır.' : `Oda kilidi Lv.${lockLevel} odada, VIP ya da Rütbe ile açılır. Şu an Lv.${level}.`}
             />
           )}
           {!live && room.locked && (
@@ -1004,24 +1006,24 @@ export function RoomSettingsScreen({
           />
           <Row
             label="Mikrofon izni"
-            hint={micPermOpen ? undefined : `Lv.${micMin}'te açılır`}
+            hint={micPermOpen ? undefined : micMin === LEVEL_CLOSED ? 'Şu an kapalı' : `Lv.${micMin}'te açılır`}
             value={room.micPermission === 'members' ? 'Oda üyeleri' : 'Herkes'}
             onPress={() => setPicker('micPerm')}
-            locked={ownerLock ?? (micPermOpen ? undefined : `Mikrofon izni Lv.${micMin} odada açılır.`)}
+            locked={ownerLock ?? (micPermOpen ? undefined : micMin === LEVEL_CLOSED ? 'Mikrofon izni şu an kapalı.' : `Mikrofon izni Lv.${micMin} odada açılır.`)}
           />
           <Row
             label="Patron Koltuğu"
-            hint={bossOpen ? (room.bossMode === 'invite' ? 'Oda sahibi oturtur' : `${bossCfg.coins.toLocaleString('tr-TR')} jetonla oturulur`) : `Lv.${bossMin}'te açılır`}
+            hint={bossOpen ? (room.bossMode === 'invite' ? 'Oda sahibi oturtur' : `${bossCfg.coins.toLocaleString('tr-TR')} jetonla oturulur`) : bossMin === LEVEL_CLOSED ? 'Şu an kapalı' : `Lv.${bossMin}'te açılır`}
             toggle={{ value: room.bossSeat && bossOpen, onChange: (v) => update({ bossSeat: v }) }}
-            locked={ownerLock ?? (bossOpen ? undefined : `Patron koltuğu Lv.${bossMin} odada açılır.`)}
+            locked={ownerLock ?? (bossOpen ? undefined : bossMin === LEVEL_CLOSED ? 'Patron koltuğu şu an kapalı.' : `Patron koltuğu Lv.${bossMin} odada açılır.`)}
           />
           {room.bossSeat && bossOpen && (
             <Row label="Koltuk modu" value={room.bossMode === 'invite' ? 'Davet' : 'Otomatik'} onPress={() => setPicker('bossMode')} locked={ownerLock} />
           )}
-          {/* Off (the default since 14 Dec 2026): the crowned mic 1 is anyone's, the owner coming back moves them (lib/crown-seat). */}
+          {/* Off (the default since 14 Dec 2026): the crowned mic 1 is anyone's, and the owner coming in moves nobody (lib/crown-seat). */}
           <Row
             label="1. koltuk yalnız bana"
-            hint={room.ownerSeatOnly ? 'Taçlı koltuğa yalnız sen oturursun' : 'Herkes oturur; sen gelince boş mikrofona geçer'}
+            hint={room.ownerSeatOnly ? 'Taçlı koltuğa yalnız sen oturursun' : 'Herkes oturabilir; sen gelince yerinden kalkmaz'}
             toggle={{ value: !!room.ownerSeatOnly, onChange: (v) => update({ ownerSeatOnly: v }) }}
             locked={ownerLock}
           />
@@ -1262,7 +1264,7 @@ export type SettingsSection = {
   rows: { key: string; label: string; hint?: string; value?: string; onPress?: () => void; toggle?: { value: boolean; onChange: (v: boolean) => void } }[];
 };
 
-function LiveLock({ live, lockOpen, level }: { live: LiveRoomSettings; lockOpen: boolean; level: number }) {
+function LiveLock({ live, lockOpen, lockLevel, level }: { live: LiveRoomSettings; lockOpen: boolean; /** null: no level opens it */ lockLevel: number | null; level: number }) {
   const [on, setOn] = useState(live.locked);
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1291,7 +1293,7 @@ function LiveLock({ live, lockOpen, level }: { live: LiveRoomSettings; lockOpen:
             else setOn(v);
           },
         }}
-        locked={lockOpen ? undefined : `Oda kilidi Lv.${LOCK_MIN_LEVEL} odada, VIP ya da Rütbe ile açılır. Şu an Lv.${level}.`}
+        locked={lockOpen ? undefined : lockLevel === null ? 'Oda kilidi VIP ya da Rütbe ile açılır.' : `Oda kilidi Lv.${lockLevel} odada, VIP ya da Rütbe ile açılır. Şu an Lv.${level}.`}
       />
       {on && (
         <View style={[styles.row, { paddingTop: 0, gap: 10 }]}>

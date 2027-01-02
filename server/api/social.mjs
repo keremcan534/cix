@@ -316,6 +316,7 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM phone_claims WHERE user_id = $1', [id]);
     await c.query('DELETE FROM auth_identities WHERE user_id = $1', [id]);
     await c.query('DELETE FROM user_passwords WHERE user_id = $1', [id]);
+    await c.query('DELETE FROM phone_logins WHERE user_id = $1', [id]);
     await leaveNow(c, id);
     await c.query('DELETE FROM follows WHERE follower = $1 OR followee = $1', [id]);
     await c.query('DELETE FROM blocks WHERE blocker = $1 OR blocked = $1', [id]);
@@ -337,6 +338,10 @@ export async function eraseAccount(c, id, phone) {
     await c.query('DELETE FROM user_nearby WHERE user_id = $1', [id]);
     // Where the install came from (install-source.mjs).
     await c.query('DELETE FROM user_install_source WHERE user_id = $1', [id]);
+    // Their steps in Jeton Yükle as a new member (ad-buyers.mjs).
+    await c.query('DELETE FROM shop_steps WHERE user_id = $1', [id]);
+    // Google ölçümü: that their first payment was reported (first-topup.mjs).
+    await c.query('DELETE FROM first_topup_claims WHERE user_id = $1', [id]);
     // Bildirimler choices (notify-prefs.mjs).
     await c.query('DELETE FROM notify_settings WHERE user_id = $1', [id]);
     await c.query('DELETE FROM call_history_cleared WHERE user_id = $1', [id]);

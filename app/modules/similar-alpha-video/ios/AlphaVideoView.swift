@@ -17,6 +17,8 @@ public final class AlphaVideoView: ExpoView {
   var paused = false
   var muted = true
   var restartKey = 0
+  /** The picture fades out round an oval (a gift over a seat); the app gives the view the picture's own shape then. */
+  var soft = false
   /** A loop that follows music (the app's Dans Pisti): its speed (0: not set) and where it should be (see Android). */
   var speed = 0.0
   var syncPos = 0.0
@@ -25,6 +27,7 @@ public final class AlphaVideoView: ExpoView {
 
   private let player = AVPlayer()
   private let playerLayer = AVPlayerLayer()
+  private var softMask: CAGradientLayer?
   private var loadedSource: String?
   private var appliedRestartKey = 0
   private var statusObservation: NSKeyValueObservation?
@@ -64,6 +67,7 @@ public final class AlphaVideoView: ExpoView {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     playerLayer.frame = bounds
+    softMask?.frame = bounds
     CATransaction.commit()
   }
 
@@ -75,6 +79,7 @@ public final class AlphaVideoView: ExpoView {
   /** Called after each batch of props. */
   func applyProps() {
     player.isMuted = muted
+    applySoft()
     if source != loadedSource {
       load(source)
     }
@@ -84,6 +89,25 @@ public final class AlphaVideoView: ExpoView {
       player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
     }
     updatePlayback()
+  }
+
+  /** As Android's shader: whole up to 0.7 of the way out from the middle, then fading to nothing at the oval's edge. */
+  private func applySoft() {
+    guard soft != (softMask != nil) else { return }
+    guard soft else {
+      playerLayer.mask = nil
+      softMask = nil
+      return
+    }
+    let mask = CAGradientLayer()
+    mask.type = .radial
+    mask.startPoint = CGPoint(x: 0.5, y: 0.5)
+    mask.endPoint = CGPoint(x: 1, y: 1)
+    mask.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
+    mask.locations = [0, 0.7, 1]
+    mask.frame = bounds
+    playerLayer.mask = mask
+    softMask = mask
   }
 
   private func updatePlayback() {

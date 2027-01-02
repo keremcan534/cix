@@ -200,6 +200,8 @@ const peerOf = (p) => ({
   phone: p.attributes?.dj === 'phone',
   seats: p.attributes?.seats === '1',
   permission: p.permission ?? null,
+  // When they came in (ms; LiveKit says seconds); null when it isn't said.
+  joinedAt: Number(p.joinedAt ?? p.joined_at ?? 0) * 1000 || null,
 });
 
 /**

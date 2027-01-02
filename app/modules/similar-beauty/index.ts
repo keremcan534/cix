@@ -17,6 +17,7 @@ const native = requireOptionalNativeModule<{
   register(): boolean;
   setStrength?(value: number): void;
   configure?(values: number[], look: number[], lookStrength: number): void;
+  setZoom?(times: number): void;
   original?(): Promise<string | null>;
   stats?(): number[] | null;
   registerMask?(): boolean;
@@ -46,6 +47,17 @@ export function setBeauty(values: number[], look: number[], lookStrength: number
     else native?.setStrength?.(Math.max(0, Math.min(100, Math.round((values[0] ?? 0) * 100))));
   } catch {
     // No filter on this phone.
+  }
+}
+
+/** Whether this build can bring my camera's picture nearer. */
+export const hasZoom = () => typeof native?.setZoom === 'function';
+/** My camera's picture this many times nearer (1: whole) from its next frame, with or without the other effects. */
+export function setZoom(times: number) {
+  try {
+    native?.setZoom?.(times);
+  } catch {
+    // No zoom on this phone.
   }
 }
 
@@ -95,4 +107,49 @@ export function setMask(kind: MaskKind) {
 export function videoEffects(): string[] | null {
   if (!registerBeauty()) return null;
   return registerMask() ? [BEAUTY_EFFECT, MASK_EFFECT] : [BEAUTY_EFFECT];
+}
+
+/**
+ * The room camera behind the app on iPhone (ios/CameraAway.swift, docs/KAMERA_ARKA_PLAN_IPHONE.md). `window`: the floating picture
+ * iOS wants for it (closed: by the person; refused: iOS opened none when the app went away); `locked`: the phone is locked;
+ * `taken`: iOS holds the camera back (another app has it, the window is pushed aside) and gives it back by itself.
+ */
+export type CameraAway = { window: 'none' | 'open' | 'closed' | 'refused'; locked: boolean; taken: boolean };
+const awayNative = requireOptionalNativeModule<{
+  supported(): boolean;
+  allow(on: boolean): void;
+  arm(on: boolean): void;
+  addListener(event: 'onChange', listener: (e: Partial<CameraAway>) => void): { remove(): void };
+}>('SimilarCameraAway');
+
+/** Whether this iPhone lets a camera go on behind the app (iOS 18 or later); false on Android, the web and older builds. */
+export const cameraAwaySupported = () => {
+  try {
+    return awayNative?.supported() === true;
+  } catch {
+    return false;
+  }
+};
+/** Whether the camera opened next may go on behind the app: only the room's may, never a call's or the studio's. */
+export function allowCameraAway(on: boolean) {
+  try {
+    awayNative?.allow(on);
+  } catch {
+    // It stops behind the app, as before.
+  }
+}
+/** The room camera is on from now until the returned stop: the window opens by itself when the app goes away. */
+export function watchCameraAway(tell: (s: CameraAway) => void): () => void {
+  try {
+    const sub = awayNative?.addListener('onChange', (e) =>
+      tell({ window: e?.window ?? 'none', locked: e?.locked === true, taken: e?.taken === true }),
+    );
+    awayNative?.arm(true);
+    return () => {
+      sub?.remove();
+      awayNative?.arm(false);
+    };
+  } catch {
+    return () => {};
+  }
 }

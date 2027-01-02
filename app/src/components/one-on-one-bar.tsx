@@ -19,6 +19,7 @@ import { myMinutePrice } from '@/lib/call-link';
 import { heartShare, heartTitle, heartView, lvAt, nextLookText, type HeartView } from '@/lib/heart-tiers';
 import { liveGift, liveMode, message, toServer } from '@/lib/live';
 import { giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
+import { markSendNote } from '@/lib/live/marks-live';
 import { offeredInSmall } from '@/lib/privilege-gifts';
 import { loadPair, MODE_NAME, type CallGate, type CallMode, type Pair } from '@/lib/live/one-on-one';
 import { useApp } from '@/store';
@@ -208,7 +209,7 @@ export function useChatGift(user: User, onSent: () => void, stage?: GiftStage) {
     stage?.play(g, me.name, user.name, 1);
     return true;
   };
-  const sheet = open ? <ProfileGiftSheet visible name={user.name} gifts={gifts} coins={coins} svipLevel={svipLevel} onClose={() => setOpen(false)} onSend={send} /> : null;
+  const sheet = open ? <ProfileGiftSheet visible name={user.name} gifts={gifts} coins={coins} svipLevel={svipLevel} onClose={() => setOpen(false)} onSend={send} noteOf={(g) => markSendNote(g, user.id, user.name)} /> : null;
   return { open: () => setOpen(true), sheet };
 }
 

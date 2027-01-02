@@ -5,20 +5,28 @@
 // (none: for good, as every color bought before them) and the room has it till then, so going back to it costs
 // nothing. A color that runs out leaves the room: it is silver again on every phone within a minute (the sweep).
 //
-//   GET  /api/rooms/seat-color?room=<id>     → { color, owned, until }
-//   POST /api/rooms/seat-color { room, color, ref, price?, days? } → { color, owned, until, price, user?, replay? }
+//   GET  /api/rooms/seat-color?room=<id>     → { color, owned, until, freeLeft }
+//   POST /api/rooms/seat-color { room, color, ref, price?, days?, free? } → { color, owned, until, price, freeLeft, user?, replay? }
 //     color: a seat color's id (the default stored as none). owned: the colors the room has now; until: when each of
 //     them runs out ({ id: ISO time }, none for good). price: what this call took. user: my wallet after a purchase.
 //     price, days: what the phone showed for a color it buys; another price or days now is a 409 price_changed with
 //     them, nothing taken. An older app sends neither: it may buy only an app's own color at the price it shows
 //     (catalog.mjs SEAT_PRICES_OLD_APP), for good; else update_required.
 //
+// Ücretsiz renkler (owners, 1 Jan 2027): the room's level gives some colors at a time free (the panel's Oda seviyeleri,
+// seatColors; none until they open it). `free: true` takes one for the color's days without a coin; `freeLeft`: how many
+// more may be taken now. One taken free counts until it runs out (one for good: while the room has it), then another may
+// be taken. A level that gives fewer now takes nothing back.
+//
 // The room's color goes into the LiveKit room metadata (rooms.mjs pushRoomMeta, the default by its id so an older app
 // shows silver too), so every phone repaints at once. Reward coins ('odul') can't pay for it (spendCoins 'paid'); the
 // coins go to the platform.
 import { SEAT_DEFAULT, SEAT_PRICES_OLD_APP } from './catalog.mjs';
-import { HttpError, auth, claimRef, db, env, limit, once, readJson } from './core.mjs';
-import { pushRoomMeta, rankOf, roomRow } from './rooms.mjs';
+import crypto from 'node:crypto';
+
+import { HttpError, auth, claimRef, db, env, limit, once, readJson, tx } from './core.mjs';
+import { roomDoc } from './levels.mjs';
+import { pushRoomMeta, rankOf, roomLevel, roomRow } from './rooms.mjs';
 import { holdShopItem, seatItem } from './shop-items.mjs';
 import { spendCoins } from './wallet.mjs';
 
@@ -30,6 +38,33 @@ const err = (status, message, code, extra = {}) => Object.assign(new HttpError(s
 async function ownedOf(roomId) {
   const r = await db.query('SELECT color, ends_at FROM room_seat_colors WHERE room_id = $1 AND (ends_at IS NULL OR ends_at > now()) ORDER BY created_at, color', [roomId]);
   return { owned: r.rows.map((x) => x.color), until: Object.fromEntries(r.rows.filter((x) => x.ends_at).map((x) => [x.color, x.ends_at.toISOString()])) };
+}
+
+/** A color taken with the level's free ones is marked by its server-made ref (a client's ref can't hold ':'). */
+const LEVEL_REF = 'level:';
+/** How many more free colors the room may take now. */
+async function freeLeft(room, q = db) {
+  const all = roomDoc().levels[roomLevel(room.owner_room_xp ?? 0) - 1]?.seatColors ?? 0;
+  if (!all) return 0;
+  const n = (await q.query('SELECT count(*)::int AS n FROM room_seat_colors WHERE room_id = $1 AND starts_with(ref, $2) AND (ends_at IS NULL OR ends_at > now())', [room.id, LEVEL_REF])).rows[0].n;
+  return Math.max(0, all - n);
+}
+/** One of the level's free colors for the room, for the color's days; nothing is charged. */
+async function takeFree(room, me, color) {
+  await tx(async (c) => {
+    // One at a time per room, so two taps can't both take its last one.
+    await c.query('SELECT 1 FROM rooms WHERE id = $1 FOR UPDATE', [room.id]);
+    if ((await c.query('SELECT 1 FROM room_seat_colors WHERE room_id = $1 AND color = $2 AND (ends_at IS NULL OR ends_at > now())', [room.id, color.sku])).rowCount) return;
+    const now = seatItem(color.sku);
+    if (!now?.enabled || !(await holdShopItem(c, color.sku))) throw new HttpError(400, `${color.name} artık satılmıyor; başka bir renk seç`);
+    if (!(await freeLeft(room, c))) throw err(409, 'Ücretsiz renk hakkın kalmadı', 'no_free_left');
+    await c.query(
+      `INSERT INTO room_seat_colors (room_id, color, buyer, price, ref, ends_at) VALUES ($1, $2, $3, 0, $4, $5)
+       ON CONFLICT (room_id, color) DO UPDATE SET buyer = EXCLUDED.buyer, price = 0, ref = EXCLUDED.ref, created_at = now(), ends_at = EXCLUDED.ends_at`,
+      [room.id, now.sku, me.id, `${LEVEL_REF}${crypto.randomUUID()}`, now.days ? new Date(Date.now() + now.days * DAY) : null],
+    );
+  });
+  await db.query('UPDATE rooms SET seat_color = $2 WHERE id = $1', [room.id, color.sku]);
 }
 
 /**
@@ -53,7 +88,7 @@ export const roomSeatColorRoutes = {
     const room = await roomRow(url.searchParams.get('room'));
     const o = await ownedOf(room.id);
     const stored = typeof room.seat_color === 'string' && seatItem(room.seat_color) && o.owned.includes(room.seat_color) ? room.seat_color : null;
-    return { color: stored ?? SEAT_DEFAULT, ...o };
+    return { color: stored ?? SEAT_DEFAULT, ...o, freeLeft: await freeLeft(room) };
   },
 
   async 'POST /api/rooms/seat-color'(req) {
@@ -69,7 +104,9 @@ export const roomSeatColorRoutes = {
     const stored = free ? null : color.sku;
     let paid = null;
     let took = 0;
-    if (!free && !(await ownedOf(room.id)).owned.includes(color.sku)) {
+    if (!free && b.free === true) {
+      await takeFree(room, me, color);
+    } else if (!free && !(await ownedOf(room.id)).owned.includes(color.sku)) {
       paid = await once(me.id, 'coin', b.ref, async (c) => {
         await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [me.id]);
         await claimRef(c, me.id, 'coin', b.ref);
@@ -100,7 +137,7 @@ export const roomSeatColorRoutes = {
       await db.query('UPDATE rooms SET seat_color = $2 WHERE id = $1', [room.id, stored]);
     }
     await pushRoomMeta(room.id);
-    return { color: color.sku, ...(await ownedOf(room.id)), price: paid && !paid.replay ? took : 0, ...(paid && { user: paid.user, replay: paid.replay }) };
+    return { color: color.sku, ...(await ownedOf(room.id)), freeLeft: await freeLeft(room), price: paid && !paid.replay ? took : 0, ...(paid && { user: paid.user, replay: paid.replay }) };
   },
 };
 

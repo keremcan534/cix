@@ -135,7 +135,7 @@ export async function leaveJobs(s) {
       await c.query('UPDATE agency_leaves SET reminded_at = now() WHERE id = $1', [id]);
       await notice(c, l.agency_id, 'transfer', `${l.streamer_name} için ayrılma talebinin süresi yarın doluyor`, 'Cevap verilmezse yayıncı ücretsiz ayrılır.');
       const owner = (await c.query('SELECT owner_id FROM agencies WHERE id = $1', [l.agency_id])).rows[0]?.owner_id;
-      if (owner) notify([owner], { title: 'Ayrılma talebi', body: `${l.streamer_name} için süre yarın doluyor.`, data: { type: 'agency_leave' } });
+      if (owner) notify([owner], { title: 'Ayrılma talebi', body: `${l.streamer_name} için süre yarın doluyor.`, data: { type: 'agency_leave', agency: l.agency_id } });
       out.leaveReminders++;
     },
   );
@@ -176,7 +176,7 @@ export const agencyLeaveRoutes = {
       await audit(c, x.u.id, 'leave.request', 'agency', link.agency_id, { after: { leave: id } });
       await notice(c, link.agency_id, 'transfer', `${x.u.name} ajanstan ayrılmak istiyor`, `Talebi ${x.s.leave_policy.decision_days} gün içinde cevaplamazsan yayıncı ücretsiz ayrılır.`);
       const owner = (await c.query('SELECT owner_id FROM agencies WHERE id = $1', [link.agency_id])).rows[0]?.owner_id;
-      if (owner) notify([owner], { title: 'Ayrılma talebi', body: `${x.u.name} ajanstan ayrılmak istiyor.`, data: { type: 'agency_leave' } });
+      if (owner) notify([owner], { title: 'Ayrılma talebi', body: `${x.u.name} ajanstan ayrılmak istiyor.`, data: { type: 'agency_leave', agency: link.agency_id } });
       return { leave: view((await c.query(`${ROW} WHERE l.id = $1`, [id])).rows[0]) };
     });
   },

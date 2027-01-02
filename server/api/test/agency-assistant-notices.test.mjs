@@ -61,17 +61,19 @@ describe('Ajans asistanlığı mesajları', () => {
   test('pay değişikliği, çıkarma isteği, itiraz ve karar', async () => {
     ok(await admin.post('/api/agency/assistants/share', { id: T.id, assistantId: M.id, pct: 60 }), 'pay');
     assert.match((await newest(man, 2)).body, /%60 olacak/);
+    assert.match((await newest(owner, 2)).body, /asistan payı pazartesiden itibaren %60/, 'sahibine de yazılır');
     const r = ok(await owner.post('/api/agency/assistants/remove', { id: T.id, assistantId: M.id, ask: true }), 'istek').request;
     const asked = await newest(man, 3);
     assert.deepEqual([asked.title, asked.link, asked.data.ask, asked.data.state], ['Asistanlıktan çıkarma isteği', '/(tabs)/profil', 'removal', 'pending']);
+    assert.match((await newest(owner, 3)).body, /7 gün içinde cevap vermezse/, 'sahibi süreyi görür');
     ok(await man.post('/api/agency/assistants/removal/answer', { requestId: r.id, answer: 'reject' }), 'ret');
     assert.equal((await inbox(man)).find((n) => n.data.ask === 'removal').data.state, 'rejected');
-    assert.match((await newest(owner, 2)).body, /reddetti/);
+    assert.match((await newest(owner, 4)).body, /reddetti/);
     ok(await owner.post('/api/agency/assistants/removal/dispute', { requestId: r.id, note: 'Birlikte çalışmıyoruz' }), 'itiraz');
     assert.match((await newest(man, 4)).body, /itiraz etti/);
     ok(await admin.post('/api/admin/agency/assistant-removals/resolve', { requestId: r.id, outcome: 'remove', note: 'Konuşuldu' }), 'karar');
     assert.match((await newest(man, 5)).body, /artık Mesaj Ajans ajansının asistanı değil/);
-    assert.match((await newest(owner, 3)).body, /Yönetim kararı/);
+    assert.match((await newest(owner, 5)).body, /Yönetim kararı/);
   });
 
   test('merkezin bitirdiği asistanlık da kişiye yazılır', async () => {
@@ -107,6 +109,8 @@ describe('Ajans asistanlığı mesajları', () => {
     for (let i = 0; i < 2; i++) await h.sql.query(sql);
     const after = [await inbox(a), await inbox(b)];
     assert.deepEqual(after.map((xs) => xs.length), [1, 1]);
-    assert.deepEqual(after.map((xs) => ({ ...xs[0], id: '', createdAt: '' })), before, 'aynı mesaj');
+    // Before answer_days a removal's message said no deadline (the reminder tells it, agency-assistants-admin.mjs).
+    const plain = before.map((n) => ({ ...n, body: n.body.replace(/ \d+ gün içinde cevap vermezsen .*$/, '') }));
+    assert.deepEqual(after.map((xs) => ({ ...xs[0], id: '', createdAt: '' })), plain, 'aynı mesaj');
   });
 });

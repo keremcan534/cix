@@ -7,7 +7,7 @@ import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
-import { mixWithVoices } from '@/lib/audio-mode';
+import { UNWATCHED, mixWithVoices } from '@/lib/audio-mode';
 import { dropPlayer } from '@/lib/drop-player';
 
 const SRC = {
@@ -98,7 +98,7 @@ export function useTableMusic(game: keyof typeof MUSIC | null) {
     let p: AudioPlayer | null = null;
     try {
       ready();
-      p = createAudioPlayer(MUSIC[going]);
+      p = createAudioPlayer(MUSIC[going], UNWATCHED);
       p.loop = true;
       p.volume = 0;
       p.play();
@@ -128,6 +128,14 @@ function ready() {
 }
 /** Two players each, or VOICES: a card can follow another before the first has ended. */
 const players = new Map<TableSound, { list: AudioPlayer[]; next: number }>();
+/** The game is over, or nobody moved for this long: its players (up to 31, each a media player of the phone) are let go. */
+export const TABLE_QUIET_MS = 60_000;
+let quiet: ReturnType<typeof setTimeout> | undefined;
+function letGo() {
+  clearTimeout(quiet);
+  for (const e of players.values()) e.list.forEach(dropPlayer);
+  players.clear();
+}
 /** `part` (0–1): how much of its loudness, for a soft hit. */
 export function playTable(name: TableSound, part = 1) {
   // The table left open behind another app or a locked screen makes no sound, as its music doesn't.
@@ -136,11 +144,13 @@ export function playTable(name: TableSound, part = 1) {
     ready();
     let e = players.get(name);
     if (!e) players.set(name, (e = { list: [], next: 0 }));
-    const p = (e.list[e.next] ??= createAudioPlayer(SRC[name]));
+    const p = (e.list[e.next] ??= createAudioPlayer(SRC[name], UNWATCHED));
     e.next = (e.next + 1) % (VOICES[name] ?? 2);
     p.volume = Math.min(1, GAIN[name] * heard(levels.game / FULL) * (0.12 + 0.88 * part));
     void p.seekTo(0).catch(() => {});
     p.play();
+    clearTimeout(quiet);
+    quiet = setTimeout(letGo, TABLE_QUIET_MS);
   } catch {
     // No sound here: the game goes on without it.
   }

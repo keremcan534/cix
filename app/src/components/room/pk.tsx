@@ -510,6 +510,30 @@ export function PkBoard({ pk, viewerRoomId, canManage }: { pk: PkSession; viewer
   );
 }
 
+/** Takım PK in a room with camera seats: the scores and the timer over the stage, which keeps its cameras (lib/camera-stage teamShape). */
+export function TeamBoard({ pk, canManage }: { pk: PkSession; canManage: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable style={st.board} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Takım PK ayrıntıları">
+        <View style={st.boardTop}>
+          <View style={st.artRow}>
+            <Text style={st.boardKind} numberOfLines={1}>
+              Takım PK
+            </Text>
+            <Text style={st.live} numberOfLines={1}>
+              · {STATUS_LABEL[pk.status]}
+            </Text>
+          </View>
+          <PkTimer pk={pk} />
+        </View>
+        <Versus pk={pk} left={pk.teams[0].name} right={pk.teams[1].name} banners={false} />
+      </Pressable>
+      <PkDetail pk={pk} open={open} onClose={() => setOpen(false)} viewerRoomId={pk.roomId} canManage={canManage} />
+    </>
+  );
+}
+
 /**
  * Where a seat is drawn: its slot's width, its face and, where a container has less room above the face than a row of
  * seats (lib/seat-cell SEAT_TOP), the px free there (`top`, Seat roomTop): a frame's crown keeps within it.

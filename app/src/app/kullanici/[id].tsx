@@ -15,7 +15,7 @@ import { Avatar, Button, FramedAvatar, GradientButton, LevelChips, VerifiedBadge
 import { FAN_LEVELS, cosmeticById, fanLevel, roomLevel } from '@/data/catalog';
 import { callPrice } from '@/data/economy';
 import { FOLLOWS_ME, INTERESTS, ROOMS, isServerId, userById, type Gift, type Room, type User } from '@/data/mock';
-import { giftById, giftMarkOf, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
+import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { offeredInSmall } from '@/lib/privilege-gifts';
 import { hasPerkLive } from '@/lib/levels-live-core';
 import { EMPTY_AREA, loadGuardArea, sendGuardCard } from '@/lib/live/guard';
@@ -93,7 +93,7 @@ import { useMyFrame, useMyRankLook } from '@/components/rank/use-rank-look';
 import { rankLookOf } from '@/lib/rank-core';
 import { cityDistanceText, distanceOf } from '@/lib/live/distances';
 import { myCompletion } from '@/lib/me-view';
-import { MEDAL_HOWTO, TITLE_HOWTO, draftFromExtras, extrasFromServer, languageName, noteExtrasRefusal, showcaseView, validateExtras, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
+import { MEDAL_HOWTO, titleHowto, draftFromExtras, extrasFromServer, languageName, noteExtrasRefusal, showcaseView, validateExtras, type ExtrasDraft, type ShowcaseView } from '@/lib/profile-more';
 import { ProfileExtrasForm } from '@/components/profile-extras-form';
 import { PostSkeleton, Skeletons } from '@/components/fx/skeleton';
 import { LoadError } from '@/components/load-error';
@@ -121,9 +121,8 @@ import { BondBadge, BondFrame, BondsTab, shownTopBond, useBonds } from '@/compon
 import { RelationshipCard } from '@/components/relationship';
 import { useRelationshipOf } from '@/lib/live/relationships';
 import { MarkLayer, OwnMarkNote } from '@/components/profile-mark';
-import { keepingMarks, keptLine, parseMarkNote } from '@/lib/profile-marks';
-import { photoMarksOf } from '@/lib/live/marks-live';
-import { serverNow } from '@/lib/sanction-time';
+import { parseMarkNote } from '@/lib/profile-marks';
+import { markSendNote } from '@/lib/live/marks-live';
 import { VoiceRecorderSheet } from '@/components/voice-intro';
 import { PrivateAlbumCard } from '@/components/private-album';
 import { removeVoiceIntro, saveVoiceIntro } from '@/lib/live/voice-intro';
@@ -1429,8 +1428,8 @@ function UserProfile() {
           svipLevel={svipLevel}
           onClose={() => setSheet('none')}
           onSend={sendGift}
-          // Profil izleri: a mark gift to a photo that shows another kind's mark goes as a plain gift; said before the tap.
-          noteOf={(g) => (keepingMarks(giftMarkOf(g.id), [user.id], photoMarksOf, serverNow()).length ? keptLine(g, [user.id], () => user.name, 1) : null)}
+          // Profil izleri: a photo that already shows a mark, or a mark of a few seconds; said before the tap.
+          noteOf={(g) => markSendNote(g, user.id, user.name)}
         />
       )}
 
@@ -1625,7 +1624,7 @@ function OnurTab({
         <Pedestals items={medals} />
       </PCard>
 
-      <PCard style={{ gap: 4 }} label="Unvanlar" onPress={explain('Unvanlar', server ? TITLE_HOWTO : 'Sıralamalarda ve etkinliklerde derece yaparak unvan kazan.')}>
+      <PCard style={{ gap: 4 }} label="Unvanlar" onPress={explain('Unvanlar', server ? titleHowto() : 'Sıralamalarda ve etkinliklerde derece yaparak unvan kazan.')}>
         <CardHead icon="ribbon-outline" tone="soft" small title="Unvanlar" sub="Yalnızca dinamik unvanlar" right={count(String(titles.length))} chevron />
         <View style={styles.titleGrid}>
           {[0, 1, 2, 3, 4, 5].map((i) => {

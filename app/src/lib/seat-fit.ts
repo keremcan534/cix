@@ -35,7 +35,7 @@ const BOSS_H = 98;
  */
 export const PK_LINE = 15;
 /** The Patron seat with its points line (its holder is on a mic for a PK too). */
-const bossHeight = () => BOSS_H + PK_LINE;
+export const bossHeight = () => BOSS_H + PK_LINE;
 /**
  * Between two seats' cells (lib/seat-cell), beside and above or below: a seat's frame picture keeps this far from its
  * neighbour's, so an upper seat's hanging gems and a lower seat's crown never meet.
@@ -103,7 +103,7 @@ export type FitOpts = { boss?: boolean };
  * Seats fitted to a height: the mic face, the host's (alone on its row), the width a mic takes, the columns (the
  * classic grid; 0 for a layout, whose rows the schema sets) and the height they take.
  */
-export type Fitted = { face: number; host: number; slot: number; cols: number; height: number; /** Big camera tiles (LayoutSchema tile): their height. */ tile?: number };
+export type Fitted = { face: number; host: number; slot: number; cols: number; height: number; /** Camera seats (lib/camera-stage): the height of a row of tiles. */ tile?: number };
 
 /**
  * A change of sizes worth easing on screen (components/room/fit-stage): other columns, faces 4 px or more apart, or
@@ -166,7 +166,8 @@ export function fitGrid(seats: number, width: number, height: number, o: FitOpts
   return best;
 }
 
-// ── A chosen layout (data/room-layouts): its rows as the schema draws them (components/room/stage-layout) ──
+// ── A chosen layout (data/room-layouts): its rows as the schema draws them (components/room/stage-layout). One with
+// camera seats is lib/camera-stage's ──
 
 /** The room's padding beside the stage. */
 const PAD = 12;
@@ -181,27 +182,7 @@ export type LayoutPlan = {
   maxFace: number;
   /** In a PK room, team rows sit in red/blue bands. */
   bands: boolean;
-  /** A big video with mics in a column beside it (its sizes don't change with the height). */
-  sided: boolean;
-  /** Big camera tiles (LayoutSchema tile): their height, the most they may have until fitLayout fits it. */
-  tileH?: number;
 };
-
-/** The least height of a big camera tile: the camera-off seat still fits it whole (lib/stage-rows tileSeat). */
-export const BIG_TILE_MIN = 96;
-
-/** A row of mics that is all video tiles: their width and height. */
-export function videoTile(plan: Pick<LayoutPlan, 'inner' | 'tileH'>, count: number) {
-  if (plan.tileH) return { w: Math.floor((plan.inner - (count - 1) * 8) / count), h: plan.tileH };
-  // Three to a row on the narrowest phones are a little under 96 px rather than the third falling to a line of its own.
-  const fits = (plan.inner - (count - 1) * 8) / count;
-  const w = Math.floor(clamp(fits, Math.min(96, fits), count === 1 ? plan.inner * 0.72 : 220));
-  return { w, h: Math.round(clamp(w * 0.72, 96, 170)) };
-}
-
-/** The height big camera tiles want: the whole screen's stage a square, one row of tiles four fifths of the width, two rows less each. */
-const bigTile = (s: LayoutSchema, inner: number) => Math.round(inner * (s.tile === 'full' ? 1 : videoRows(s) > 1 ? 0.57 : 0.8));
-const videoRows = (s: LayoutSchema) => drawnRows(s).filter((r) => isVideoRow(s, r)).length;
 
 export function layoutPlan(s: LayoutSchema, width: number, pkRoom: boolean): LayoutPlan {
   const inner = Math.max(240, Math.min(width, 640) - PAD * 2);
@@ -211,9 +192,10 @@ export function layoutPlan(s: LayoutSchema, width: number, pkRoom: boolean): Lay
   const micCols = Math.max(3, ...[...Array(s.rows).keys()].map((r) => stage.filter((x) => x.row === r && x.kind === 'mic').length));
   const micGap = 0;
   const rowW = inner - (bands ? 12 : 0);
-  const micW = Math.floor(clamp(rowW / micCols, 40, STEP_MAX));
+  // 36: eight across (32 and 40 mikrofon) on a 320 px phone.
+  const micW = Math.floor(clamp(rowW / micCols, 36, STEP_MAX));
   // Seven team mics on a narrow phone leave less than a face and its margins: they keep the smallest face.
-  return { inner, micGap, micW, maxFace: Math.max(FACE_MIN, Math.min(FACE_MAX, micW - SIDE)), bands, sided: s.slots.some((x) => x.area === 'side'), ...(s.tile && { tileH: bigTile(s, inner) }) };
+  return { inner, micGap, micW, maxFace: Math.max(FACE_MIN, Math.min(FACE_MAX, micW - SIDE)), bands };
 }
 
 /** The sizes of a layout's seats for mic faces of `face` px. */
@@ -232,54 +214,23 @@ export function layoutSizes(plan: LayoutPlan, face: number) {
 /** The layout's height with mic faces of `face` px (the Patron seat's row above it included). */
 export function layoutHeight(s: LayoutSchema, plan: LayoutPlan, face: number, o: FitOpts = {}): number {
   const boss = o.boss ? bossHeight() + 6 : 0;
-  if (plan.sided) {
-    // The big video and the side column (60 px seats, 38 px faces) as StageLayout draws them; rows under it as usual.
-    const side = s.slots.filter((x) => x.area === 'side');
-    const sideCols = side.length > 6 ? 3 : side.length > 3 ? 2 : 1;
-    const bigH = Math.round(clamp((plan.inner - 60 * sideCols - 8) * 0.95, 150, 320));
-    const sideRows = Math.ceil(side.length / sideCols);
-    const block = Math.max(bigH, sideRows * seatHeight(38) + (sideRows - 1) * 6);
-    return boss + STAGE_PAD_TOP + block + rowsHeight(s, plan, face, 1);
-  }
-  return boss + STAGE_PAD_TOP + rowsHeight(s, plan, face, 0);
+  return boss + STAGE_PAD_TOP + rowsHeight(s, plan, face);
 }
 
 /** A layout's stage rows that hold seats, top to bottom (an empty row isn't drawn). */
 export const drawnRows = (s: LayoutSchema) => [...Array(s.rows).keys()].filter((r) => s.slots.some((x) => x.area === 'stage' && x.row === r));
-/** A row of video tiles only (the seats in them keep to their tiles). */
-export const isVideoRow = (s: LayoutSchema, r: number) => {
-  const xs = s.slots.filter((x) => x.area === 'stage' && x.row === r);
-  return xs.length > 0 && xs.every((x) => x.kind === 'video');
-};
-
-/**
- * The gap over a layout's row `r` (components/room/stage-layout draws it): none over the first row drawn, else the row
- * gap; a row of seats under a row of video tiles (or under a side layout's big video and its column) also gets a points
- * line's height, which a tile doesn't have under it, so its frames have the same room above (SEAT_TOP) as under a row
- * of seats.
- */
-export function rowGapOver(s: LayoutSchema, r: number): number {
-  const drawn = drawnRows(s);
-  const k = drawn.indexOf(r);
-  if (k <= 0) return 0;
-  const prev = drawn[k - 1];
-  const underVideo = (prev === 0 && s.slots.some((x) => x.area === 'side')) || isVideoRow(s, prev);
-  return ROW_GAP + (underVideo && !isVideoRow(s, r) ? PK_LINE : 0);
-}
-
-function rowsHeight(s: LayoutSchema, plan: LayoutPlan, face: number, from: number) {
+function rowsHeight(s: LayoutSchema, plan: LayoutPlan, face: number) {
   const sizes = layoutSizes(plan, face);
   let h = 0;
-  for (let r = from; r < s.rows; r++) {
+  for (let r = 0; r < s.rows; r++) {
     const xs = s.slots.filter((x) => x.area === 'stage' && x.row === r);
     if (!xs.length) continue;
-    h += rowGapOver(s, r) + rowHeight(xs, plan, sizes);
+    h += (h ? ROW_GAP : 0) + rowHeight(xs, plan, sizes);
   }
   return h;
 }
 
 function rowHeight(xs: LayoutSlot[], plan: LayoutPlan, sizes: ReturnType<typeof layoutSizes>) {
-  if (xs.every((x) => x.kind === 'video')) return videoTile(plan, xs.length).h;
   const lone = xs.length === 1 && xs[0].host;
   const tallest = xs.some((x) => x.kind === 'main') ? sizes.main.size : lone ? sizes.host.size : sizes.mic.size;
   // A team row in a PK room sits in a band: padding and border (12) and the team's name over it (18 + 4).
@@ -290,14 +241,7 @@ function rowHeight(xs: LayoutSlot[], plan: LayoutPlan, sizes: ReturnType<typeof 
  * A layout's mic face: FACE_STD (or what its widest row allows), smaller only when `height` can't hold it; at most
  * `like`'s (the room without its boards), as in fitGrid.
  */
-export function fitLayout(s: LayoutSchema, full: LayoutPlan, height: number, o: FitOpts = {}, like?: Fitted): Fitted {
-  let plan = full;
-  if (full.tileH) {
-    // Big camera tiles give way before the faces: they take what the rest of the stage leaves, down to their least.
-    const rows = videoRows(s);
-    const rest = layoutHeight(s, full, Math.min(FACE_STD, full.maxFace), o) - rows * full.tileH;
-    plan = { ...full, tileH: clamp(Math.floor((height - rest) / rows), BIG_TILE_MIN, Math.min(full.tileH, like?.tile ?? full.tileH)) };
-  }
+export function fitLayout(s: LayoutSchema, plan: LayoutPlan, height: number, o: FitOpts = {}, like?: Fitted): Fitted {
   const face = fitFace((f) => layoutHeight(s, plan, f, o), height, Math.min(FACE_STD, plan.maxFace, like ? like.face : FACE_MAX));
-  return { face, host: hostFaceOf(face), slot: layoutSizes(plan, face).mic.width, cols: 0, height: layoutHeight(s, plan, face, o), ...(plan.tileH && { tile: plan.tileH }) };
+  return { face, host: hostFaceOf(face), slot: layoutSizes(plan, face).mic.width, cols: 0, height: layoutHeight(s, plan, face, o) };
 }

@@ -11,10 +11,10 @@
 // need two people (store settings twoPerson): one asks, another approves, and nobody decides an order of their own
 // account. Every change is an audit_events row 'store.<what>' with before and after and the panel user.
 //
-//   GET  /api/admin/store/summary                     → { periods, series, counts, store }
-//   GET  /api/admin/store/orders?status=&sandbox=&q=&from=&to=&before=   → { orders, next }
+//   GET  /api/admin/store/summary                     → { periods, channels, series, counts, store }
+//   GET  /api/admin/store/orders?status=&sandbox=&channel=&q=&from=&to=&before=   → { orders, next }
 //   GET  /api/admin/store/order?no=                   → { order, user, events, webhooks, actions, reviews, ledger }
-//   GET  /api/admin/store/orders-csv?from=&to=&status=&sandbox=          → { filename, csv }
+//   GET  /api/admin/store/orders-csv?from=&to=&status=&sandbox=&channel= → { filename, csv }
 //   GET  /api/admin/store/user?no=                    → { account, totals, orders, reviews }
 //   GET  /api/admin/store/packages                    → { packages }
 //   POST /api/admin/store/packages { action: create|update|retire, id?, package?, reason, confirm? } → { package }
@@ -80,10 +80,14 @@ async function audit(c, u, action, target, detail, req) {
 const reasonOf = (v) => text(v, 3, 300, 'Gerekçe');
 const tl = (kurus) => (Number(kurus) / 100).toFixed(2);
 
+/** Where an order was given (store_orders.channel), as the CSV says it. 'app' in a filter: both app builds. */
+const CHANNELS = { android: 'Uygulama (Android)', iphone: 'Uygulama (iPhone)', web: 'Site' };
+
 /** An order as staff see it: everything, with its buyer. */
 const staffOrder = (o) => ({
   ...orderView(o),
   id: String(o.id),
+  channel: o.channel,
   userId: o.user_id,
   user: o.u_name !== undefined ? { id: o.user_id, name: o.u_name, publicNo: o.u_public_no === null ? null : String(o.u_public_no), avatarUrl: o.u_avatar ?? null } : undefined,
   providerRef: o.provider_ref ?? null,
@@ -125,6 +129,12 @@ function filters(url) {
   const sandbox = url.searchParams.get('sandbox');
   if (sandbox === 'real') where.push('NOT o.sandbox');
   else if (sandbox === 'test') where.push('o.sandbox');
+  const channel = url.searchParams.get('channel');
+  if (channel === 'app') where.push("o.channel <> 'web'");
+  else if (channel) {
+    if (!Object.hasOwn(CHANNELS, channel)) throw new HttpError(400, 'Geçersiz satış yeri');
+    add('o.channel = $?', channel);
+  }
   const from = dateOf(url.searchParams.get('from'), 'başlangıç');
   const to = dateOf(url.searchParams.get('to'), 'bitiş');
   if (from) add("o.created_at >= ($?::date)::timestamp AT TIME ZONE 'Europe/Istanbul'", from);
@@ -210,6 +220,26 @@ async function execute(a, u, req) {
   return { ...row, order_no: a.order_no };
 }
 
+/**
+ * Real money by where the order was given, counted as the periods are: sales by when they were credited, refunds by
+ * when they closed. { today, week, month, all }, each { android, iphone, web }.
+ */
+async function channelTotals() {
+  const r = await db.query(
+    `WITH p(name, since) AS (VALUES ('today', date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'),
+                                    ('week', now() - interval '7 days'), ('month', now() - interval '30 days'), ('all', '-infinity'::timestamptz))
+     SELECT p.name, o.channel, count(*) FILTER (WHERE o.credited_at >= p.since) AS sales,
+            coalesce(sum(o.price_kurus) FILTER (WHERE o.credited_at >= p.since), 0) AS gross,
+            count(*) FILTER (WHERE o.status IN ('refunded', 'chargeback') AND o.closed_at >= p.since) AS refunds,
+            coalesce(sum(o.refund_kurus) FILTER (WHERE o.status IN ('refunded', 'chargeback') AND o.closed_at >= p.since), 0) AS refunded
+       FROM p CROSS JOIN store_orders o WHERE NOT o.sandbox GROUP BY p.name, o.channel`,
+  );
+  const out = {};
+  for (const t of ['today', 'week', 'month', 'all']) out[t] = Object.fromEntries(Object.keys(CHANNELS).map((k) => [k, { sales: 0, grossKurus: 0, refunds: 0, refundedKurus: 0, netKurus: 0 }]));
+  for (const x of r.rows) out[x.name][x.channel] = { sales: Number(x.sales), grossKurus: Number(x.gross), refunds: Number(x.refunds), refundedKurus: Number(x.refunded), netKurus: Number(x.gross) - Number(x.refunded) };
+  return out;
+}
+
 export const storeAdminRoutes = {
   async 'GET /api/admin/store/summary'(req) {
     await staff(req);
@@ -239,6 +269,7 @@ export const storeAdminRoutes = {
       Object.assign(x, { sales: Number(r.sales), grossKurus: Number(r.gross), coins: Number(r.coins), refunds: Number(r.refunds), refundedKurus: Number(r.refunded), chargebacks: Number(r.chargebacks), failed: Number(r.failed), orders: Number(r.orders) });
       x.netKurus = x.grossKurus - x.refundedKurus;
     }
+    const channels = await channelTotals();
     const series = (
       await db.query(
         `SELECT to_char(d, 'YYYY-MM-DD') AS day,
@@ -262,6 +293,7 @@ export const storeAdminRoutes = {
     ).rows[0];
     return {
       periods: out,
+      channels,
       series,
       counts: { pending: Number(c.pending), held: Number(c.held), openReviews: Number(c.reviews), pendingActions: Number(c.actions), rejectedWebhooks24h: Number(c.rejected24), webhookErrors: Number(c.webhook_errors), riskyOrders7d: Number(c.risky7) },
       store: { ...storeState(s, req), provider: undefined, providerName: s.provider, enabled: s.enabled, emergencyStop: s.emergencyStop, v },
@@ -316,7 +348,7 @@ export const storeAdminRoutes = {
     if (Date.parse(to) - Date.parse(from) > 366 * 86_400_000 || Date.parse(to) < Date.parse(from)) throw new HttpError(400, 'Rapor en çok bir yıllık olabilir');
     const r = await db.query(`${WITH_USER} ${where} ORDER BY o.id LIMIT 50001`, args);
     if (r.rows.length > 50_000) throw new HttpError(413, 'Rapor çok büyük; tarih aralığını daralt');
-    const head = ['siparis_no', 'olusturma', 'yukleme', 'kapanis', 'durum', 'kullanici_id', 'kullanici_adi', 'paket', 'jeton', 'ek_jeton', 'fiyat_tl', 'para_birimi', 'odenen_tl', 'iade_tl', 'saglayici', 'odeme_no', 'test', 'risk', 'bekletme_nedeni', 'hata_nedeni'];
+    const head = ['siparis_no', 'olusturma', 'yukleme', 'kapanis', 'durum', 'kullanici_id', 'kullanici_adi', 'paket', 'jeton', 'ek_jeton', 'fiyat_tl', 'para_birimi', 'odenen_tl', 'iade_tl', 'saglayici', 'odeme_no', 'test', 'risk', 'bekletme_nedeni', 'hata_nedeni', 'nereden'];
     const lines = [head.join(',')];
     for (const o of r.rows)
       lines.push(
@@ -341,6 +373,7 @@ export const storeAdminRoutes = {
           o.risk_score,
           o.hold_reason ?? '',
           o.fail_reason ?? '',
+          CHANNELS[o.channel] ?? o.channel,
         ]
           .map(cell)
           .join(','),

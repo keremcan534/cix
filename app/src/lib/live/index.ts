@@ -14,6 +14,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import * as api from '@/lib/api';
 import type { GiftBatch } from '@/lib/gift-batch';
+import { noteMeasure } from '@/lib/google-measure-core';
 import { raw } from '@/lib/i18n';
 import { ROOM_THEMES, roomCoverUrl } from '@/data/catalog';
 import { isServerId, putServerRoom, putServerUser, type Room, type User } from '@/data/mock';
@@ -217,6 +218,7 @@ export async function liveGift(to: string, giftId: string, count: number, room?:
   if (!id) throw new Error('Bu kişiye şu an ulaşılamıyor');
   try {
     const r = applied(await once(`gift:${id}:${giftId}:${count}:${room ?? place ?? ''}`, (ref) => api.sendGift(id, giftId, count, room, ref, place, price, batch)), raw('Hediye gönderildi'));
+    if (!r.replay) noteMeasure('gift_sent', 'paid');
     // Profil izleri: a mark left or cleaned outside a room shows on their photo here at once (in a room, the room's
     // packet does it for every phone; lib/live/room).
     const news = room ? null : parseMarkNews((r as { mark?: unknown }).mark);
@@ -251,7 +253,7 @@ export async function liveRoomAnimation(room: string, animationId: string) {
  * The room's empty-mic color (server/api/room-seat-color.mjs); a paid one the room lacks is bought with my coins at
  * the price and days the sheet showed. A moved one (409 price_changed) costs nothing: the shop's list is read again.
  */
-export async function liveSetSeatColor(room: string, color: string, shown: { price: number; days: number | null }) {
+export async function liveSetSeatColor(room: string, color: string, shown: { price: number; days: number | null; free?: boolean }) {
   try {
     const r = await once(`seatcolor:${room}:${color}`, (ref) => api.setRoomSeatColor(room, color, shown, ref));
     if (r.user) applied({ ...r, user: r.user }, 'Koltuk rengi');

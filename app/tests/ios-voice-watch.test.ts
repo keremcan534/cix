@@ -302,4 +302,9 @@ describe('sesli odaya yeniden bağlanma: ses motoru', () => {
     assert.equal(engine.stats().concurrent, 0);
     assert.equal(engine.voicesDue?.(), false);
   });
+
+  test('odadayken sesli mesaj kaydedilirken denetim bekler: kaydın mikrofonunu elinden almaz', () => {
+    const setup = readFileSync(resolve(import.meta.dirname, '../src/lib/voice-setup.ts'), 'utf8');
+    assert.match(setup, /calling: \(\) =>[^\n]*phone_call[^\n]*\|\|[^\n]*\.recording/);
+  });
 });
