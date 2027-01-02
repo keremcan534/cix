@@ -800,6 +800,8 @@ export async function exportOf(c, uid) {
     installSource: await installSourceOf(c, uid),
     // İlk alıcılar (ad-buyers.mjs): when Jeton Yükle's packs or the store's payment window opened in my first days.
     shopSteps: await all('SELECT step, created_at FROM shop_steps WHERE user_id = $1 ORDER BY created_at'),
+    // Google ölçümü (first-topup.mjs): when an app was told to report my first payment.
+    firstTopupToldAt: (await all('SELECT created_at FROM first_topup_claims WHERE user_id = $1'))[0]?.created_at ?? null,
     callHistoryClearedAt: (await all('SELECT cleared_at FROM call_history_cleared WHERE user_id = $1'))[0]?.cleared_at ?? null,
     // Ayarlar › Bildirimler (notify-prefs.mjs): which pushes I muted and until when I snoozed them.
     notifications: (await all('SELECT social, live, invites, agency, snooze_until, updated_at FROM notify_settings WHERE user_id = $1'))[0] ?? null,

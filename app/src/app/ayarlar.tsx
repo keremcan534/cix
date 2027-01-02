@@ -8,6 +8,7 @@ import { SwipeRow } from '@/components/swipe-row';
 import { Text } from '@/components/text';
 import { ChoiceChips, ListBlock, ListGroup, ListRow, ListSwitch } from '@/components/list';
 import { AdConsentSwitch } from '@/components/ad-consent';
+import { GoogleConsentSwitch } from '@/components/google-consent';
 import { useBeautyOffered } from '@/components/beauty/gate';
 import { BeautyStudio } from '@/components/beauty/studio';
 import { CallQualityChips, useQualityNote } from '@/components/call-quality-sheet';
@@ -479,6 +480,7 @@ export default function SettingsScreen() {
           {/* Every other text (KVKK, deletion, coins and gifts, refunds, VIP, copyright, cookies), quietly under the two above. */}
           <ListRow icon="library-outline" title="Diğer yasal metinler" onPress={() => openLegal('center')} />
           <AdConsentSwitch />
+          <GoogleConsentSwitch />
           {/* The version, and a newer build when one is out (lib/app-update): a tap downloads and installs it in the app. */}
           {update ? (
             <ListRow

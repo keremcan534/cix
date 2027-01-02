@@ -9,6 +9,7 @@ import { LoadError } from '@/components/load-error';
 import { Text } from '@/components/text';
 import { RECHARGE_PACKS } from '@/data/status';
 import { noteShopStep } from '@/lib/api';
+import { noteMeasure } from '@/lib/google-measure-core';
 import { goBack } from '@/lib/nav';
 import { showAlert } from '@/lib/alert';
 import { useApp } from '@/store';
@@ -143,6 +144,7 @@ export default function WalletScreen() {
     if (!onShow || noted.current) return;
     noted.current = true;
     noteShopStep('view');
+    noteMeasure('coin_store_view');
   }, [onShow]);
   // By card there are more packs than three rows take: the last ones wait behind "Diğer 3 paketi göster".
   const [more, setMore] = useState(false);

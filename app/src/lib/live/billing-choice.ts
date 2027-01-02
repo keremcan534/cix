@@ -14,6 +14,8 @@ import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 import * as api from '@/lib/api';
+import { googleMeasure } from '@/lib/google-measure';
+import { noteMeasure } from '@/lib/google-measure-core';
 import { liveMode, message, refreshWallet } from '@/lib/live';
 import { CARD_OFF, cardFrom, cardStoreOf, cardWayOf, type CardStore } from '@/lib/card-choice';
 import { payOutcome, type CardOrder, type CardPick, type PayOutcome } from '@/lib/card-pay';
@@ -70,6 +72,8 @@ export async function startCardPayment(pick: CardPick): Promise<CardStart> {
     if (!from) return { kind: 'closed' };
     const payment = await api.cardOrder(from, pick, state.shop.legal.version, api.newRef());
     left = { key, payment };
+    // A new order alone: going on with the one left unpaid is the same try.
+    noteMeasure('begin_checkout');
     return { kind: 'pay', payment };
   } catch (e) {
     if (e instanceof api.ApiError) {
@@ -100,5 +104,6 @@ export async function finishCardPayment(p: CardPayment, returned: boolean): Prom
   }
   if (order && !still(order) && left?.payment.no === p.no) left = null;
   await refreshWallet().catch(() => {});
+  void googleMeasure.checkTopup();
   return payOutcome(order, returned);
 }

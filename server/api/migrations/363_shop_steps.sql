@@ -9,3 +9,11 @@ CREATE TABLE IF NOT EXISTS shop_steps (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, ref)
 );
+
+-- Google ölçümü (first-topup.mjs, docs/GOOGLE_OLCUMU.md): the accounts whose first real payment an app was told to report,
+-- one row an account for good. `ref`: that app's own random number. Erased with the account.
+CREATE TABLE IF NOT EXISTS first_topup_claims (
+  user_id    uuid PRIMARY KEY REFERENCES users(id),
+  ref        text NOT NULL CHECK (ref ~ '^[A-Za-z0-9-]{8,64}$'),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
