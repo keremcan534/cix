@@ -91,6 +91,11 @@ describe('yayın sunucusu', () => {
     assert.equal(j.coins + j.bonus, 2_000);
     assert.equal(j.user.coins, 102_000);
     assert.equal((await q("SELECT count(*)::int AS n FROM coin_lots WHERE channel = 'test'"))[0].n, 0);
+    // Before the first App Store release Apple's production address answers 401: a test purchase is still refused as one.
+    stores.apple.status.prod = 401;
+    const [st, no] = await buyApple(buyer.session, 'coins_1000', '200000001').finally(() => (stores.apple.status = {}));
+    assert.equal(st, 402, no.error);
+    assert.equal((await me(buyer.session)).coins, 102_000, 'jeton yüklenmez');
   });
 
   test('para çekme: gerçek parayla sunucuda yönetici öder', async () => {
