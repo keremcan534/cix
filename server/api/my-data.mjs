@@ -232,7 +232,7 @@ export async function exportOf(c, uid) {
     })),
     // Web mağazası (web-store.mjs): each order as it was shown and accepted, from where, and how it ended.
     storeOrders: many(
-      'SELECT order_no, status, package_code, coins, bonus_coins, price_kurus, currency, provider, payment_id, sandbox, ip, user_agent, lang, consent, refund_kurus, created_at, credited_at, closed_at FROM store_orders WHERE user_id = $1 ORDER BY id',
+      'SELECT order_no, status, channel, package_code, coins, bonus_coins, price_kurus, currency, provider, payment_id, sandbox, ip, user_agent, lang, consent, refund_kurus, created_at, credited_at, closed_at FROM store_orders WHERE user_id = $1 ORDER BY id',
       (x) => ({
         orderNo: x.order_no,
         status: x.status,

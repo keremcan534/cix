@@ -1,7 +1,8 @@
 # Telefon sesi (telefonda çalanı odaya vermek)
 
 Sahiplerin isteği (26 Aralık 2026): "telefonda çalıyorsam odaya gitsin". Mikrofon müziği gürültü sanıp siler; bu yüzden
-YouTube'dan çalan şarkı odaya gitmiyordu. Karar: Android'de telefonun kendi sesi alınır ve odaya verilir.
+YouTube'dan çalan şarkı odaya gitmiyordu. Karar: telefonun kendi sesi alınır ve odaya verilir. Android 10 ve üstünde var;
+**iPhone'da iOS 27.2 ve üstü için yazıldı (1 Ocak 2027), gerçek iPhone'da henüz denenmedi** (aşağıda “iPhone”).
 
 ## Ne yapar
 
@@ -48,8 +49,30 @@ alınmaz. Oda arkada açık kalır, telefonda "Telefonunun sesi odaya gidiyor" b
 - Bildirim sessizdir ama "sessiz" sınıfında değildir: Android o sınıfta iki bildirimimizi tek satırda toplayıp **Durdur**
   düğmesini gizliyordu.
 - YouTube Premium olmadan YouTube, ekranından çıkılınca susar; oda arkadayken YouTube ekranda kalmalıdır.
-- **iPhone'da yok:** iPhone bir uygulamaya öbürünün sesini böyle vermez. iPhone'daki kişi duyar, veremez.
-- **Eski uygulama:** duyar; yalnız şeridi ve düğmeyi görmez. Android 10'dan eski telefonda düğme çıkmaz.
+- **Eski uygulama:** duyar; yalnız şeridi ve düğmeyi görmez. Android 10'dan ve iOS 27.2'den eski telefonda düğme çıkmaz; o
+  telefondaki kişi duyar, veremez.
+
+## iPhone
+
+Pencere, düğme, izin sırası, ses çubuğu, “Sesim de gitsin”, şerit ve kapanma Android'dekiyle aynıdır. Farkları:
+
+- **Duraklat / Devam et** aynı koddur: Apple'ın akışı açık kalır, ses odaya gitmez, devam edince iPhone yeniden sormaz.
+  Başlat'ın üstündeki açıklama iPhone'un kendi sorusunu anlatır. Duraklatılmışken iPhone'un paylaşma işareti durur.
+- **iOS 27.2 şart.** Apple'ın yolu (ScreenCaptureKit) iPhone'a iOS 27 ile geldi. iOS 27.0'da “kendi sesimi alma” ayarı işlemiyordu:
+  odadakilerin sesi odaya geri dönerdi. Apple forumunda bir geliştirici 27.2 beta 2'de düzeldiğini ölçtü (konu 842854);
+  Apple'ın sürüm notunda yazmıyor. Bu yüzden ilk denenecek şey yankıdır.
+- Başlat'ta iPhone kendi ekran paylaşma penceresini açar. iPhone kendi işaretini gösterir; bizim bildirimimiz yoktur, durdurma
+  uygulamadan ya da iPhone'un işaretinden yapılır. Ekran görüntüsü kullanılmaz, atılır.
+- **Hangi uygulamanın sesi gider, bizce denenmedi.** Geliştiricilerin yazdığı: Apple Music ve SomaFM verir; Zoom ve Teams aramasının sesi
+  boş gelir. YouTube, Spotify, TikTok için bilgi yok.
+- Mikrofon açıkken iPhone öbür sesleri kısar; alınan sesi de kısıp kısmadığı bilinmiyor.
+- **Apple hesabında yapılacak iş yok:** ek uygulama parçası, App Group, yetki ya da profil gerekmez; imzasız IPA ve TestFlight aynı kalır.
+- **App Store riski:** `screen-capture` arka plan modunu incelemenin nasıl karşıladığı bilinmiyor. Sürüm gönderilirken inceleme notuna:
+
+> In a voice room, the host can choose to share the audio playing on their device with the people in the room (the phone icon
+> in the room's music sheet). The user starts it with a button and confirms the system's own sharing picker every time, and
+> can stop it from the app or from the system's indicator. The screen-capture background mode is used only for this, while
+> the user is in the room. Only audio is used; screen images are discarded, never stored or sent.
 
 ## Google Play beyanı (bu sürüm yüklenirken bir kez)
 
@@ -67,10 +90,15 @@ istenir (odada Müzik › telefon simgesi › Başlat › izin › YouTube'da m�
   üstünde yalnız tüm telefon seçilebilir), `PhoneSoundService` (`mediaProjection` türünde ön plan servisi) kaydı başlatır,
   `PhoneCapture` sesi alır (`AudioPlaybackCaptureConfiguration`: medya, oyun; kendi uygulamamız hariç), `PhoneMix` mikrofon
   karesine ekler (60 ms geriden, en çok 250 ms).
-- Karışma yeri: `modules/similar-denoise` `AiDenoise.setAfter`, bütün temizlemeden sonra.
+- iPhone: aynı modülün `ios/` klasörü. `PhoneCapture` Apple'ın penceresini açar ve sesi alır (`SCContentSharingPicker`, `SCStream`,
+  `excludesCurrentProcessAudio`), `PhoneMix.h` Android'dekiyle aynı biçimde karıştırır, `SPPhoneMix` onu WebRTC'nin
+  temizlemeden sonraki adımına takar (`addCapturePostProcessor`; yalnız açıkken takılı). `app.json`: `screen-capture` arka
+  plan modu ve `NSScreenCaptureUsageDescription`. Karıştırma kuralları `tests/native/phone-mix.cpp` ile bilgisayarda çalışır
+  (C++ derleyicisi yoksa atlanır, CI'da atlanmaz).
+- Android'de karışma yeri: `modules/similar-denoise` `AiDenoise.setAfter`, bütün temizlemeden sonra.
 - `similar-room-service` `OtherMics`: telefonun sesinin alınması başka uygulamanın mikrofonu sayılmaz; sayılsaydı arka planda
   mikrofonumuz bırakılırdı.
-- Uygulama: `lib/live/phone-sound.ts` (sıra: sunucu, Android, ses motoru; ve bitişler), `lib/phone-sound.ts` (gerçek parçalar),
+- Uygulama: `lib/live/phone-sound.ts` (sıra: sunucu, telefon, ses motoru; ve bitişler), `lib/phone-sound.ts` (gerçek parçalar, telefona uyan yazılar),
   `lib/livekit-engine.ts` `setDjMode({ phone: true })` (yalnız izin kalitesi), `components/room/phone-sound.tsx` (satır, sayfa, şerit).
 - Sunucu: `server/api/dj-live.mjs` `source: 'phone'`; LiveKit özniteliği `dj: "phone"` (eski uygulamalar yalnız `"1"` okur).
   `music.mjs` parça başlatmadan, `room-video.mjs` YouTube ekranını açmadan önce sorar (`phoneSoundOf`, `phoneMakesWay`).
@@ -88,7 +116,19 @@ Odadaki ikinci kişinin duyduğu ses saniye saniye ölçüldü. Geçenler:
 Sanal telefonun kendi mikrofonu, bilgisayar yüklenince okuma hatası verip susar (`pcm_readi failed`, telefon sesi kapalıyken de).
 Bu bizim hatamız değildir; denerken önce buna bakılır.
 
-## Gerçek telefonda denenecekler
+## Gerçek iPhone'da denenecekler (iOS 27.2 ya da üstü)
+
+1. **Yankı (önce bu):** ikinci bir kişi odada konuşsun; telefon sesi açıkken kendi sesini geri duyuyor mu? Duyuyorsa özellik iPhone'da açılmaz.
+2. Başlat'a basınca iPhone'un penceresi açılıyor mu; vazgeçince “Başlat” geri geliyor mu, mikrofon etkilenmiyor mu?
+3. YouTube, Spotify, Apple Music, TikTok: çalan ses durmadan odaya gidiyor mu, yeterince yüksek mi?
+4. Başka uygulama öndeyken 10 dakika kesintisiz sürüyor mu? Ekran kilitlenince ne oluyor?
+5. “Sesim de gitsin” kapalıyken yalnız müzik mi gidiyor; ses çubuğu işliyor mu?
+6. Uygulamadan ve iPhone'un kendi işaretinden durdurunca şerit ve satır kalkıyor mu; mikrofon eskisi gibi mi?
+7. Açıkken hediye ya da oyun sesi odaya karışıyor mu? (karışmamalı)
+8. Duraklatıp 10 dakika bekledikten sonra Devam et: iPhone yeniden sormadan ses geliyor mu?
+9. iOS 27.2'den eski bir iPhone'da uygulama açılıyor mu, simge gizli mi?
+
+## Gerçek Android telefonda denenecekler
 
 1. YouTube Music, Spotify, TikTok: hangisinin sesi gidiyor?
 2. Hoparlörden çalarken karşı tarafta yankı ya da çift ses var mı? Kulaklıkla nasıl?

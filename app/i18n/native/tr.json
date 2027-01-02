@@ -2,6 +2,7 @@
   "ios": {
     "NSCameraUsageDescription": "Fotoğraf çekebilmen, görüntülü arama ve eşleşmede kendini gösterebilmen, kamera koltuğunda görünebilmen ve gerçek kişi doğrulaması için selfie çekebilmen için kameranı kullanmamız gerekiyor.",
     "NSMicrophoneUsageDescription": "Sesli odalarda konuşabilmen ve sesli/görüntülü arama yapabilmen için mikrofonuna erişmemiz gerekiyor.",
+    "NSScreenCaptureUsageDescription": "Odada telefonunda çalan müziği paylaşabilmen için ekran paylaşma iznine ihtiyacımız var. Ekranın kaydedilmez ve gösterilmez; odaya yalnız ses gider.",
     "NSPhotoLibraryUsageDescription": "Fotoğraf seçerken son fotoğraflarını gösterebilmemiz için galerine erişmemiz gerekiyor. Yalnız seçtiğin fotoğraf kullanılır.",
     "NSFaceIDUsageDescription": "Similar Club, hesabının güvenliği için Face ID kullanabilir.",
     "NSLocationWhenInUseUsageDescription": "Yakındakiler'de sana yakın kişileri göstermek için yaklaşık konumunu kullanırız. Tam yerin alınmaz ve kimseye gösterilmez.",

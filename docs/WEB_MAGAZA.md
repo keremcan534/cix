@@ -197,7 +197,7 @@ kapatmak, iki kişi kuralını kapatmak ve mağazayı açmak **yalnız Süper y�
 | Sekme | Ne |
 | --- | --- |
 | Özet | Bugün, 7 ve 30 gün: satış, net, iade, ters ibraz (gerçek ve test ayrı); bekleyen, bekletilen, onay bekleyen, açık inceleme, reddedilen bildirim, riskli sipariş; mağazanın durumu; **Acil durdur** |
-| Siparişler | Durum, para (gerçek/test) ve arama (sipariş no, kişinin ID'si, ödeme no) süzgeci; kişiye göre toplamlar; bir siparişin bütün geçmişi: sağlayıcı bildirimleri, personel işlemleri, kayıt defteri; **CSV raporu** (en çok 1 yıl, kimlik doğrulaması ister) |
+| Siparişler | Üstte **Uygulama** ve **Site** satışlarının ayrı toplamı (bugün, 7 gün, 30 gün, hepsi; gerçek para, iadeler düşülmüş); her siparişte nereden verildiği (Uygulama · Android, Uygulama · iPhone, Site); durum, para (gerçek/test), nereden ve arama (sipariş no, kişinin ID'si, ödeme no) süzgeci; kişiye göre toplamlar; bir siparişin bütün geçmişi: sağlayıcı bildirimleri, personel işlemleri, kayıt defteri; **CSV raporu** (en çok 1 yıl, kimlik doğrulaması ister) |
 | Onay bekleyenler | İade, ters ibraz, bekletilen ödemeyi yükleme, harcanmış jetonu geri alma. **Biri ister, başka biri onaylar**; kendi isteğini onaylayamaz, kendi hesabının siparişinde işlem yapamaz |
 | İncelemeler | Geri alınamayan jeton ya da elmas, tutar farkı; personelin notuyla kapanır |
 | Paketler | Ekle, düzenle, kaldır |
@@ -370,7 +370,7 @@ başına sınırlar ve risk puanıyla sınırlıdır (giriş kodu, oturum ya da 
 | --- | --- |
 | `store_packages` | Paketler; fiyat ya da jeton değişince `rev` artar, silinmez (`retired_at`) |
 | `store_settings`, `store_settings_log` | Ayarlar (tek satır, sürümlü) ve her değişikliğin önce/sonrası |
-| `store_orders` | Siparişler: kişi, paket, fiyat, sağlayıcı, ödeme no, durum, risk, onaylanan sözleşme, IP, cihaz |
+| `store_orders` | Siparişler: kişi, paket, fiyat, sağlayıcı, ödeme no, durum, risk, onaylanan sözleşme, IP, cihaz; `channel` (göç 358): nereden verildiği, `android`, `iphone` (kendi imzaladığımız sürüm) ya da `web`. Siparişi alan yol yazar, istekten okunmaz |
 | `store_order_events` | Bir siparişin her durum değişikliği (kim, neden) |
 | `store_webhook_events` | Gelen her bildirim; `UNIQUE (provider, event_id)` |
 | `store_login_codes` | Giriş kodlarının özeti (kod saklanmaz), 2 gün |
