@@ -80,7 +80,7 @@
 //                                    the price, coins_recovered)
 //   diamonds → coins (Çevir/bozdurma) → bonus_grant (campaign elmas_cevirme / elmas_bozdurma)
 //   test top-up / test purchase    → promotion (campaign test_yukleme / test_satin_alma); store sandbox the same
-//   reward coins ('odul')          → bonus_grant (hos_geldin, davet_odulu, gorev_odulu, aile_sandigi); taken back → coin_spend
+//   reward coins ('odul', 'gorev') → bonus_grant (hos_geldin, davet_odulu, gorev_odulu, aile_sandigi); taken back → coin_spend
 //   Tanıtım jetonu ('tanitim')     → bonus_grant tanitim_jetonu (no sale, no Coins Bank); taken back → coin_spend
 //                                    tanitim_geri_alindi
 //   prize coins ('ugurlu')         → bonus_grant (ugurlu_odul: Şanslı hediye; oda_roketi: Oda roketi; ruzgar_ucretsiz: the wheel's free turn)
@@ -222,7 +222,8 @@ export function eventsOf(r) {
     if (r.channel === 'davet') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'davet_odulu' }];
     // Tanıtım jetonu (jeton.mjs): management's free coins straight to a person, no Coins Bank in it.
     if (r.channel === 'tanitim') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'tanitim_jetonu' }];
-    if (r.channel === 'odul') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: rewardOf(r.reason) }];
+    // Görev ödülü and Aile sandığı are normal coins since 2 Jan 2027 ('gorev'); before, reward coins ('odul').
+    if (r.channel === 'odul' || r.channel === 'gorev') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: rewardOf(r.reason) }];
     // An API game's win, a normal coin since 12 Dec 2026 (game-providers.mjs credit, channel 'oyun'): coins the game
     // paid out, a grant like the other coins nobody bought.
     if (r.channel === 'oyun') return [{ ...base, type: 'bonus_grant', user_ref: r.user_id, coins: amount, campaign_ref: 'oyun_kazanci' }];
@@ -276,7 +277,7 @@ export const FREE_WHOLESALE = 'toptan_ucretsiz';
 /** The panel's publisher_bonus kind of a diamond row's channel: diamonds credited (or taken back) outside a gift. */
 const BONUS_KINDS = Object.freeze({ yayinci_bonus: 'host_bonus', asistan: 'assistant_share' });
 
-/** The campaign of a reward coin grant ('odul'), from its ledger reason. */
+/** The campaign of a reward coin grant ('odul', 'gorev'), from its ledger reason. */
 const rewardOf = (reason) =>
   reason.startsWith('Hoş geldin') ? 'hos_geldin' : reason.startsWith('Davet ödülü') ? 'davet_odulu' : reason.startsWith('Görev ödülü') ? 'gorev_odulu' : reason.startsWith('Aile sandığı') ? 'aile_sandigi' : 'odul';
 

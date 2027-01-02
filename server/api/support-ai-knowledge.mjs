@@ -85,7 +85,7 @@ export const qa = () => [
   ['Uygulama nasıl güncellenir?', "Yeni sürüm varsa Ben > Ayarlar'daki Güncelleme mevcut satırına dokun."],
   // Görev, davet (00:00: call-log.mjs; 7 gün: referrals.mjs ENTER_DAYS)
   ['Günlük görevler nerede, ne zaman sıfırlanır?', "Ben > Jeton Kazan ile Görev Merkezi açılır; biten görevin ödülünü Al ile alırsın. Görevler her gün 00:00'da (Türkiye saati) sıfırlanır."],
-  ['Davet kodu nerede, arkadaşın kodu nereye yazılır?', "Ben > Arkadaşını Getir ekranında Davet kodun yazar. Arkadaşının kodunu aynı ekranda kayıttan sonraki 7 gün içinde yazabilirsin. Ödül jetonu yalnız Çarşı'da kullanılır."],
+  ['Davet kodu nerede, arkadaşın kodu nereye yazılır?', "Ben > Arkadaşını Getir ekranında Davet kodun yazar. Arkadaşının kodunu aynı ekranda kayıttan sonraki 7 gün içinde yazabilirsin. Kazandığın jeton hediyede de mağazada da harcanır."],
   // Ajans: opening one's own agency (agency.mjs POST /api/agency/apply, app ajans?basvuru=1 from the Ajans Başvurusu
   // banner, migration 143; agencies_open_owner) is not joining one as a streamer (Ben > Yayıncı ol). Keep them apart.
   [
