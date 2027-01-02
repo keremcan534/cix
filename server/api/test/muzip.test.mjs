@@ -341,6 +341,49 @@ describe('Muzip hediyeler', () => {
     await wipe(r);
   });
 
+  test('takip etmeyene iz 10 saniye (2 Ocak): yeni uygulamada hediye gider, kayıt kalmaz, her iz türünde; eski uygulama ve "Kimse" yine ret', async () => {
+    assert.equal((await catalog('?gifts=2&marks=2')).marks.brief, 10);
+    assert.equal((await catalog('?gifts=2&marks=1')).marks.brief, undefined, 'eski uygulamaya söylenmez');
+    const t = await h.signUp('On Saniye');
+    const roomId = crypto.randomUUID();
+    await q("INSERT INTO room_presence (room, identity, sid) VALUES ($1, $2, 'PA_muzip_b')", [`oda-${roomId}`, t.user.id]);
+    // Every kind that leaves a mark, not one of them: paid as any gift, the packet says 10 seconds, no row.
+    for (const [gift, price, kind] of [['k1', 999, 'kaka'], ['p8', 1299, 'kirik-cam']]) {
+      const from = lkCalls.length;
+      const was = await balances(ali, t);
+      const r = await ok(send(ali, t, gift, price, { room: roomId, brief: 1 }), gift);
+      assert.deepEqual([r.mark.role, r.mark.kind, r.mark.gift, r.mark.seconds, r.mark.until, r.markNote], ['brief', kind, gift, 10, undefined, undefined]);
+      const now = await balances(ali, t);
+      assert.deepEqual([now[ali.user.id][0], now[t.user.id][1]], [was[ali.user.id][0] - price, was[t.user.id][1] + price]);
+      assert.ok(await until(() => packets(from, 'gift').length > 0), 'hediye paketi');
+      assert.deepEqual([packets(from, 'gift')[0].mark.role, packets(from, 'gift')[0].mark.seconds], ['brief', 10]);
+    }
+    assert.equal((await q('SELECT count(*)::int AS n FROM profile_marks WHERE user_id = $1', [t.user.id]))[0].n, 0, 'iz kaydı yok');
+    assert.deepEqual(await profileMarks(t, t), []);
+    // A retry pays once and has no mark to draw again.
+    const ref = `mz-brief-${rnd()}`;
+    await ok(kaka(ali, t, { ref, brief: 1, place: 'profile' }), 'profilden');
+    const again = await ok(kaka(ali, t, { ref, brief: 1, place: 'profile' }), 'tekrar');
+    assert.deepEqual([again.replay, again.mark], [true, undefined]);
+    // An app that doesn't say it knows the short mark: refused, nothing moves.
+    const before = await balances(ali, t);
+    for (const brief of [undefined, 0, true, '1']) assert.equal((await refused(kaka(ali, t, { brief }), 403)).code, 'marks_following');
+    assert.deepEqual(await balances(ali, t), before);
+    // Whoever they follow leaves the whole mark, and then a short one of any kind leaves that one as it is.
+    await follow(t, can);
+    const long = await ok(kaka(can, t, { brief: 1 }), 'takip ettiği');
+    assert.deepEqual([long.mark.role, long.mark.minutes], ['leave', 1440]);
+    for (const r of [await ok(kaka(ali, t, { brief: 1 }), 'aynı tür'), await ok(terlik(ali, t, { brief: 1 }), 'başka tür')]) {
+      assert.equal(r.mark, null);
+      assert.match(r.markNote, /zaten bir iz var/);
+    }
+    assert.deepEqual((await showing(t)).map((m) => [m.from_user, m.expires_at.toISOString()]), [[can.user.id, long.mark.until]]);
+    await privacy(t, { marksFrom: 'nobody' });
+    assert.equal((await refused(kaka(ali, t, { brief: 1 }), 403)).code, 'marks_off');
+    await q('DELETE FROM room_presence WHERE identity = $1', [t.user.id]);
+    await wipe(t);
+  });
+
   test('tek iz: iz varken başka türün hediyesi düz gider (iz değişmez, not söyler); aynı tür yeniler, hiç kısaltmaz; replace yalnız kaydı değiştirir', async () => {
     const t = await target('Tek İz');
     const roomId = crypto.randomUUID();

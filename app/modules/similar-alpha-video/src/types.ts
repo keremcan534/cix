@@ -18,6 +18,8 @@ export type AlphaVideoProps = {
   /** Where in itself (seconds) the loop should be at `syncAt` (Date.now() ms); a new `syncAt` puts it right again. */
   syncPos?: number;
   syncAt?: number;
+  /** The picture fades out to nothing round an oval touching its four sides (a gift over a seat): no straight edge shows. */
+  soft?: boolean;
   onReady?: (e: AlphaVideoReady) => void;
   onEnd?: () => void;
   onError?: (e: AlphaVideoError) => void;

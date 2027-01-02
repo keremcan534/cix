@@ -55,6 +55,9 @@ export function putMarks(key: string | null, marks: ProfileMark[], at = Date.now
   if (!key) return;
   const had = store.get(key);
   if (had && had.at > at) return;
+  // A short mark is on the phones alone: no read knows it, so it stays its seconds unless the read has a mark.
+  const brief = marks.length ? [] : (had?.marks ?? []).filter((m) => m.brief && m.until > serverNow());
+  if (brief.length) marks = brief;
   const same = had && had.marks.length === marks.length && had.marks.every((m, i) => m.kind === marks[i].kind && m.until === marks[i].until && m.gift === marks[i].gift);
   if (same) return;
   keep(key, marks, at, had?.fresh ?? null);
@@ -67,12 +70,14 @@ export function putMarks(key: string | null, marks: ProfileMark[], at = Date.now
  */
 export function applyMarkNews(key: string | null, news: MarkNews, at = Date.now()) {
   if (!key) return;
+  // A short mark's seconds start as it lands.
+  if (news.role === 'brief') news = { ...news, until: serverNow() + (news.seconds ?? 10) * 1000 };
   const had = store.get(key);
   const before = had?.marks ?? [];
   const marks = marksAfter(before, news);
   const server = serverNow();
   const gone = news.role === 'clean' ? before.find((m) => m.kind === news.kind && m.until > server) : undefined;
-  const landed = news.role === 'leave' ? marks.find((m) => m.kind === news.kind) : undefined;
+  const landed = news.role !== 'clean' ? marks.find((m) => m.kind === news.kind) : undefined;
   keep(key, marks, at, landed ? { type: 'land', at, mark: landed } : gone ? { type: 'wash', at, mark: gone } : (had?.fresh ?? null));
   emit();
 }
@@ -97,6 +102,40 @@ export function useMarkOf(key: string | null | undefined): MarkView {
 // --- The room's lines -------------------------------------------------------------------------------------------
 /** A gift's news as the room hears it: who sent it to whom (server ids, or the demo's ids) and the gift's event. */
 export type MarkEvent = { room: string; eventId: number; from: string; to: string; news: MarkNews };
+/**
+ * A gift that plays over its receivers (lib/seat-fx) leaves or cleans its mark as it hits, not as the server's word comes:
+ * the room says which news wait (`holdMarks`), the stage when a gift hit whom (`hitMarks`). News that waits longer than
+ * HOLD_MS (its video never came on: dropped from a long line, or the room went away) lands by itself, and news that comes
+ * just after the hit (my own send draws before its packet) lands at once.
+ */
+export const HOLD_MS = 20_000;
+const HIT_FRESH_MS = 4_000;
+let holds: ((e: MarkEvent) => boolean) | null = null;
+const held = new Map<MarkEvent, ReturnType<typeof setTimeout>>();
+const hits = new Map<string, number>();
+const land = (e: MarkEvent) => {
+  const t = held.get(e);
+  if (t === undefined) return;
+  clearTimeout(t);
+  held.delete(e);
+  applyMarkNews(e.to, e.news);
+};
+/** The room on the screen says which news wait for their gift to hit; the function returned lets go of all that wait. */
+export function holdMarks(fn: (e: MarkEvent) => boolean) {
+  holds = fn;
+  return () => {
+    if (holds !== fn) return;
+    holds = null;
+    [...held.keys()].forEach(land);
+  };
+}
+/** Gift `gift` hit these people (their keys): what it leaves or cleans shows now. */
+export function hitMarks(gift: string, keys: readonly (string | null)[]) {
+  const now = Date.now();
+  for (const [k, at] of hits) if (now - at > HIT_FRESH_MS) hits.delete(k);
+  for (const k of keys) if (k) hits.set(`${k}|${gift}`, now);
+  for (const e of [...held.keys()]) if (e.news.gift === gift && keys.includes(e.to)) land(e);
+}
 const newsListeners = new Set<(e: MarkEvent) => void>();
 const seen: number[] = [];
 /** Every gift packet with a mark that reaches this phone (my own sends too): the store takes it, then the room. */
@@ -104,7 +143,9 @@ export function reportMarkEvent(e: MarkEvent) {
   if (seen.includes(e.eventId)) return;
   seen.push(e.eventId);
   if (seen.length > 200) seen.shift();
-  applyMarkNews(e.to, e.news);
+  const hit = hits.get(`${e.to}|${e.news.gift}`);
+  if (holds?.(e) && !(hit !== undefined && Date.now() - hit < HIT_FRESH_MS)) held.set(e, later(() => land(e), HOLD_MS));
+  else applyMarkNews(e.to, e.news);
   newsListeners.forEach((l) => l(e));
 }
 /** Hears each gift's mark news (the room's chat line); returns the unsubscribe. */

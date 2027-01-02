@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import {
   APP_MARKS,
   activeMark,
+  briefLine,
+  briefMarks,
   durationText,
   giftWord,
   leftText,
@@ -338,5 +340,40 @@ describe('İz önizleme: ?foto= yalnız uygulamanın sunucusundaki dosya', () =>
     ])
       assert.equal(previewFaceOf(bad, API), null, String(bad));
     assert.equal(previewFaceOf(`${API}/api/media/f/a.jpg`, ''), null, 'sunucusuz (demo): yalnız kendi fotoğrafım');
+  });
+});
+
+describe('takip etmeyene 10 saniyelik iz (2 Ocak 2027, iz bırakan her hediye)', () => {
+  const rule = { role: 'leave', kind: 'kirik-cam' } as const;
+  const mark = (m: Partial<ProfileMark> = {}): ProfileMark => ({ kind: 'kaka', gift: 'k1', emoji: '💩', until: NOW + H, ...m });
+
+  test('haber: saniyesiyle okunur, saniyesiz bozuktur; katalog söylerse süre okunur, kopyada da kalır', () => {
+    const news = { role: 'brief', kind: 'kaka', gift: 'k1', emoji: '💩', seconds: serverRules.BRIEF_SECONDS };
+    assert.deepEqual(parseMarkNews(news), { ...news, seconds: 10 });
+    for (const seconds of [undefined, 0, 1.5, '10', 9999]) assert.equal(parseMarkNews({ ...news, seconds }), null);
+    const r = parseMarkRules({ on: true, hours: 24, brief: 10 }, []);
+    assert.equal(r?.brief, 10);
+    assert.deepEqual(parseMarkRules(JSON.parse(JSON.stringify(r))), r);
+    assert.equal(parseMarkRules({ on: true, hours: 24 }, [])?.brief, undefined, 'eski sunucu');
+  });
+
+  test('satırlar: odada ve kendi profilimde', () => {
+    const news = { role: 'brief', kind: 'kaka', gift: 'k1', emoji: '💩', seconds: 10 } as const;
+    assert.equal(markLine(news, 'Ali', 'me', 'Ben'), 'Ali sana 💩 attı; iz 10 saniye kalır');
+    assert.equal(markLine(news, 'Ali', 'u2', 'Ayşe'), '💩 Ayşe: profilinde 10 saniye iz kalır');
+    assert.equal(ownMarkNote(mark({ brief: true }), '💧', NOW), 'Profilindeki 💩 izi birkaç saniye içinde gider.');
+  });
+
+  test('hediye paneli: kimde 10 saniye, kimde eski iz kalır; 10 saniyelik iz başka hediyeye engel sayılmaz', () => {
+    const marks: Record<string, ProfileMark[]> = { a: [], b: [mark({ kind: 'kirik-cam' })], c: [mark({ brief: true })], d: [] };
+    const of = (id: string) => marks[id];
+    assert.deepEqual(briefMarks(rule, ['a', 'b', 'c', 'd'], (id) => id !== 'd', of, NOW), { brief: ['a', 'c'], kept: ['b'] });
+    assert.deepEqual(briefMarks({ role: 'clean', kind: 'kaka' }, ['a'], () => true, of, NOW), { brief: [], kept: [] });
+    assert.deepEqual(briefMarks(null, ['a'], () => true, of, NOW), { brief: [], kept: [] });
+    assert.deepEqual(keepingMarks(rule, ['c'], of, NOW), []);
+    const name = () => 'Ayşe';
+    assert.equal(briefLine(['a'], 10, name, 1), 'Ayşe seni takip etmiyor; iz 10 saniye kalır, sonra gider.');
+    assert.equal(briefLine(['a', 'c'], 10, name, 2), 'Seçtiğin kişiler seni takip etmiyor; iz 10 saniye kalır, sonra gider.');
+    assert.equal(briefLine(['a'], 10, name, 3), '1 kişi seni takip etmiyor; onlarda iz 10 saniye kalır, sonra gider.');
   });
 });

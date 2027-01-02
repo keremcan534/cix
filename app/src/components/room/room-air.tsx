@@ -7,7 +7,8 @@ import { AppState, useWindowDimensions } from 'react-native';
 import { AnimPlay } from '@/components/fx/anim-player';
 import { GiftBursts, GiftFlights, type Burst, type Flight, type Point } from '@/components/fx/gift-flight';
 import { GiftShowFx } from '@/components/fx/gift-show';
-import { GiftVideoFx, type giftVideoOf } from '@/components/fx/video-fx';
+import { SeatGiftFx } from '@/components/fx/seat-video';
+import { GiftVideoFx, OpeningFx, type giftVideoOf } from '@/components/fx/video-fx';
 import { ChatFeed } from '@/components/room/chat-feed';
 import { GiftCombo } from '@/components/room/gift-combo';
 import { LuckyStrips, type LuckyStrip } from '@/components/room/lucky-banner';
@@ -21,8 +22,11 @@ import { useFxPlaying } from '@/lib/fx-busy';
 import { cueCount, cueTo, type Stage } from '@/lib/fx-queue';
 import { giftById, useLiveCatalog } from '@/lib/live/catalog-live';
 import { luckyGift, useLucky } from '@/lib/lucky';
+import { markKeyOf } from '@/lib/live/marks-live';
+import { hitMarks } from '@/lib/mark-store';
 import { mentionsIn, type MentionMark } from '@/lib/mention-chip';
 import type { RocketPlay } from '@/lib/rocket-stage';
+import type { Box } from '@/lib/seat-fx';
 
 /** A global gift sent in another room: its people as announced (one may be hidden); it plays without sound. */
 type AwayNames = { from: string; to: string };
@@ -61,14 +65,15 @@ export const LuckyAir = memo(function LuckyAir({ strips, under, bottom }: { stri
   return <LuckyStrips strips={list} under={under} bottom={bottom} onDone={(k) => strips.set((l) => l.filter((x) => x.key !== k))} />;
 });
 
-/** Whether a stage play goes under the room's mics and chat: a gift's video marked so (Oynatma katmanı). */
-export const playsBack = (p: StagePlay) => p.kind === 'video' && p.media.back === true;
+/** Whether a stage play goes under the room's mics and chat: a gift's video marked so (Oynatma katmanı), not one over its receivers. */
+export const playsBack = (p: StagePlay) => p.kind === 'video' && p.media.back === true && !p.media.seat;
 /**
  * The effect on the stage (lib/fx-queue): one at a time, each to its end. Drawn twice in the room: `layer` 'back' over
  * its background, under its mics and chat (only the gifts' videos marked so), and 'front' over everything (the rest).
  * The queue is one: a back clip still waits for the effect before it, and the next waits for it.
+ * `boxOf`: where a person's photo is on the screen (null: not on a mic), for a gift that plays over its receivers.
  */
-export const StageFx = memo(function StageFx({ stage, muted, still, lite, onDone, layer = 'front' }: { stage: Cell<Stage<StagePlay>>; muted: boolean; still: boolean; lite: boolean; onDone: (key: string) => void; layer?: 'front' | 'back' }) {
+export const StageFx = memo(function StageFx({ stage, muted, still, lite, onDone, boxOf, layer = 'front' }: { stage: Cell<Stage<StagePlay>>; muted: boolean; still: boolean; lite: boolean; onDone: (key: string) => void; boxOf?: (uid: string) => Promise<Box | null>; layer?: 'front' | 'back' }) {
   const now = useCell(stage, nowOf);
   const win = useWindowDimensions();
   const cue = now && playsBack(now.payload) === (layer === 'back') ? now : null;
@@ -86,7 +91,17 @@ export const StageFx = memo(function StageFx({ stage, muted, still, lite, onDone
     toText: p.away ? p.away.to : to.length > 1 ? `${to.length} kişi` : to[0] === 'me' ? ME.name : to[0] ? userById(to[0]).name : '',
     count: cueCount(cue),
   };
-  if (p.kind === 'video') return <GiftVideoFx key={cue.key} media={p.media} fromName={play.fromName} toText={play.toText} giftName={p.gift.name} count={play.count} muted={muted || !!p.away} onDone={done} />;
+  if (p.kind === 'video') {
+    // The mark this gift leaves lands as it hits (lib/mark-store holdMarks); at the latest when the video is over.
+    const hit = () => hitMarks(p.gift.id, to.map(markKeyOf));
+    const over = p.media.seat && !p.away ? () => (hit(), done()) : done;
+    const middle = (hold: boolean) => <GiftVideoFx media={p.media} fromName={play.fromName} toText={play.toText} giftName={p.gift.name} count={play.count} muted={muted || !!p.away} hold={hold} onHit={p.away ? undefined : hit} onDone={over} />;
+    return (
+      <OpeningFx key={cue.key} media={p.media} muted={muted || !!p.away}>
+        {(hold) => (p.media.seat && !p.away && boxOf ? <SeatGiftFx media={p.media} to={to} boxOf={boxOf} muted={muted} hold={hold} onHit={hit} onDone={over} middle={middle(hold)} /> : middle(hold))}
+      </OpeningFx>
+    );
+  }
   if (p.kind === 'show') return <GiftShowFx key={cue.key} show={p.show} play={play} lite={lite} onDone={done} />;
   return <GiftAnimation key={cue.key} gift={p.gift} onDone={done} />;
 });

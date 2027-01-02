@@ -250,7 +250,9 @@ import { colors, fonts, gradient, semantic, tonedSheet } from '@/theme';
 import { MuteBanner, useStopped } from '@/components/sanction-screen';
 import { refreshSanctions, showSanction } from '@/lib/sanctions';
 import { demoMarkGift, useMarkLines } from '@/lib/live/marks-live';
+import { holdMarks } from '@/lib/mark-store';
 import { keptAfterLine, parseMarkNote } from '@/lib/profile-marks';
+import { SEAT_FX_MAX, type Box } from '@/lib/seat-fx';
 import { GlyphIcon } from '@/components/UiIcon';
 import { markRoomOpen } from '@/lib/open-chat';
 import { afterSheet, useSheetBeside, useSheetState } from '@/lib/sheet-gap';
@@ -777,7 +779,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       to: Object.fromEntries(toIds.map((u) => [u, count])),
       each: count,
       price: gift.price,
-      ms: media ? VIDEO_MS : (show?.durationMs ?? POP_MS),
+      ms: media ? VIDEO_MS + (media.open?.ms ?? 0) : (show?.durationMs ?? POP_MS),
       small: !media && !show,
       payload: media ? { kind: 'video', gift, media } : show ? { kind: 'show', gift, show } : { kind: 'pop', gift },
     });
@@ -823,7 +825,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       to: { [g.to.id ?? 'global']: g.count },
       each: g.count,
       price: 0,
-      ms: media ? VIDEO_MS : (show?.durationMs ?? POP_MS),
+      ms: media ? VIDEO_MS + (media.open?.ms ?? 0) : (show?.durationMs ?? POP_MS),
       payload: media ? { kind: 'video', gift, media, away } : show ? { kind: 'show', gift, show, away } : { kind: 'pop', gift, away },
     });
   };
@@ -1991,6 +1993,22 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       if (!v) return resolve(uid === 'me' ? { x: win.width / 2, y: win.height - 150 } : null);
       v.measureInWindow((x, y, w, h) => resolve(w ? { x: x + w / 2, y: y + h / 2 } : null));
     });
+  // Where a person's photo is on the screen, for a gift that plays over its receivers (components/fx/seat-video). Kept: the
+  // maps it reads are, so the stage isn't drawn again with the room.
+  const [faceBoxOf] = useState(
+    () => (uid: string) =>
+      new Promise<Box | null>((resolve) => {
+        const v = rowViews.get(uid) ?? seatViews.get(uid);
+        if (!v) return resolve(null);
+        v.measureInWindow((x, y, w, h) => resolve(w && h ? { x, y, w, h } : null));
+      }),
+  );
+  // The mark such a gift leaves lands as it hits, while the room is on the screen and shows its video.
+  const markWaits = useRef<(giftId: string) => boolean>(() => false);
+  useEffect(() => {
+    markWaits.current = (giftId) => showFx(giftById(giftId)?.price ?? 0) && !!giftVideoOf(giftId)?.seat;
+  });
+  useEffect(() => (visible ? holdMarks((e) => e.room === id && markWaits.current(e.news.gift)) : undefined), [id, visible]);
   const sendAnim = (animationId: string) => {
     if (real) return void sendLiveAnim(animationId);
     const a = getAnimations().catalog.find((x) => x.animation_id === animationId);
@@ -2206,6 +2224,8 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
   // copies leave one after another.
   const flyGift = (emoji: string, count: number, toIds: string[], from: Point, giftId?: string, hold = 0) => {
     if (!visibleRef.current || settings.effectsOff || !settings.giftFx || settings.reduceMotion) return;
+    // Its video plays over them itself (lib/seat-fx): no picture on its way there too.
+    if (giftId && toIds.length <= SEAT_FX_MAX && giftVideoOf(giftId)?.seat && showFx(giftById(giftId)?.price ?? 0)) return;
     // A send from the middle opens with its show there: the gift big, its copies swirling out, a golden glow.
     // A gift with a full-screen video or show of its own has that as its show instead.
     if (hold && !(giftId && (giftVideoOf(giftId) || giftShowOf(giftId)))) bursts.set((b) => [...b.slice(-3), { key: `b${++burstSeq.current}`, emoji, giftId, at: from, copies: toIds.length, count, ms: hold }]);
@@ -5452,7 +5472,7 @@ export function LiveRoom({ id, via, full }: { id: string; via?: string; full: bo
       {/* The rooms' game, Oda roketi and Çiftler Sıralaması: one tap from the room. */}
       {/* Not over the room's games (owners, 14 Dec 2026: the rocket and Çiftler Sıralaması hide while they are open). */}
       {shortcutsShown && !gamesOpen && !tableEnd && <RoomShortcuts game={roomGame} onGame={(g) => (setIconGame(g), setGamesOpen(true))} rocket={rocketNow} onRocket={() => setPanel('rocket')} style={[styles.wheelBtn, { bottom: overBar }]} />}
-      <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} />
+      <StageFx stage={fxStage} muted={fxMuted} still={settings.reduceMotion} lite={settings.lowData} onDone={closeCue} boxOf={faceBoxOf} />
       <ComboWheel combo={combo} onPress={pressCombo} onExpire={endCombo} under={overGame} />
       {visible && <LuckyAir strips={luckyStrips} under={overGame} bottom={tableEnd ? overBar : undefined} />}
       {/* Platform-wide win announcements (every room shows every win): a short pill at the very top, under the room's

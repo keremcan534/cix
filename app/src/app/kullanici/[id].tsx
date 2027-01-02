@@ -15,7 +15,7 @@ import { Avatar, Button, FramedAvatar, GradientButton, LevelChips, VerifiedBadge
 import { FAN_LEVELS, cosmeticById, fanLevel, roomLevel } from '@/data/catalog';
 import { callPrice } from '@/data/economy';
 import { FOLLOWS_ME, INTERESTS, ROOMS, isServerId, userById, type Gift, type Room, type User } from '@/data/mock';
-import { giftById, giftMarkOf, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
+import { giftById, giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
 import { offeredInSmall } from '@/lib/privilege-gifts';
 import { hasPerkLive } from '@/lib/levels-live-core';
 import { EMPTY_AREA, loadGuardArea, sendGuardCard } from '@/lib/live/guard';
@@ -121,9 +121,8 @@ import { BondBadge, BondFrame, BondsTab, shownTopBond, useBonds } from '@/compon
 import { RelationshipCard } from '@/components/relationship';
 import { useRelationshipOf } from '@/lib/live/relationships';
 import { MarkLayer, OwnMarkNote } from '@/components/profile-mark';
-import { keepingMarks, keptLine, parseMarkNote } from '@/lib/profile-marks';
-import { photoMarksOf } from '@/lib/live/marks-live';
-import { serverNow } from '@/lib/sanction-time';
+import { parseMarkNote } from '@/lib/profile-marks';
+import { markSendNote } from '@/lib/live/marks-live';
 import { VoiceRecorderSheet } from '@/components/voice-intro';
 import { PrivateAlbumCard } from '@/components/private-album';
 import { removeVoiceIntro, saveVoiceIntro } from '@/lib/live/voice-intro';
@@ -1429,8 +1428,8 @@ function UserProfile() {
           svipLevel={svipLevel}
           onClose={() => setSheet('none')}
           onSend={sendGift}
-          // Profil izleri: a mark gift to a photo that shows another kind's mark goes as a plain gift; said before the tap.
-          noteOf={(g) => (keepingMarks(giftMarkOf(g.id), [user.id], photoMarksOf, serverNow()).length ? keptLine(g, [user.id], () => user.name, 1) : null)}
+          // Profil izleri: a photo that already shows a mark, or a mark of a few seconds; said before the tap.
+          noteOf={(g) => markSendNote(g, user.id, user.name)}
         />
       )}
 

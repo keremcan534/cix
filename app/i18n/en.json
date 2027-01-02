@@ -10230,5 +10230,12 @@
  "Bu odada zaten bir Süper Yönetici var ({0}); önce onu Yönetici yap.": "This room already has a Super Admin ({0}); make them an Admin first.",
  "Lv.{0} odada en fazla {1} Süper Yönetici olabilir; önce birini Yönetici yap.": "A Lv.{0} room can have up to {1} Super Admins; make one of them an Admin first.",
  "Süper Yönetici yap (dolu)": "Make Super Admin (full)",
- "{0} Süper Yönetici": "{0} Super {0|Admin|Admins}"
+ "{0} Süper Yönetici": "{0} Super {0|Admin|Admins}",
+ "Profilindeki {0} izi birkaç saniye içinde gider.": "The {0} mark on your profile goes away in a few seconds.",
+ "Seçtiğin kişiler seni takip etmiyor; iz {0} saniye kalır, sonra gider.": "The people you picked don’t follow you; the mark stays {0} seconds, then goes away.",
+ "Takip etmediğin birinin izi {0} saniye kalır, sonra kendiliğinden gider.": "A mark from someone you don’t follow stays {0} seconds, then goes away by itself.",
+ "{0} kişi seni takip etmiyor; onlarda iz {1} saniye kalır, sonra gider.": "{0} people don’t follow you; on them the mark stays {1} seconds, then goes away.",
+ "{0} sana {1} attı; iz {2} saniye kalır": "{0} threw {1} at you; the mark stays {2} seconds",
+ "{0} seni takip etmiyor; iz {1} saniye kalır, sonra gider.": "{0} doesn’t follow you; the mark stays {1} seconds, then goes away.",
+ "{0}{1}: profilinde {2} saniye iz kalır": "{0}{1}: a mark stays on their profile for {2} seconds"
 }

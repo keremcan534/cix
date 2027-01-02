@@ -25,6 +25,7 @@ import { showAlert } from '@/lib/alert';
 import type { GiftPlace } from '@/lib/api';
 import { applyServerUser, liveGift, message, myServerId, once } from '@/lib/live';
 import { useLiveCatalog, visibleGifts } from '@/lib/live/catalog-live';
+import { markSendNote } from '@/lib/live/marks-live';
 import { offeredInSmall } from '@/lib/privilege-gifts';
 import * as fam from '@/lib/live/family';
 import { useApp } from '@/store';
@@ -131,7 +132,7 @@ export function useFamilyGift(list: Gift[], place: GiftPlace | undefined, onSent
   };
   const sheet = (
     <>
-      {to ? <ProfileGiftSheet visible name={to.name} gifts={gifts} coins={coins} svipLevel={svipLevel} onClose={() => setTo(null)} onSend={send} /> : null}
+      {to ? <ProfileGiftSheet visible name={to.name} gifts={gifts} coins={coins} svipLevel={svipLevel} onClose={() => setTo(null)} onSend={send} noteOf={(g) => markSendNote(g, to.id, to.name)} /> : null}
       {stage.node}
     </>
   );

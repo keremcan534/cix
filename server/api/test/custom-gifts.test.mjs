@@ -470,6 +470,87 @@ describe('Yönetim › Hediyeler', () => {
     assert.equal((await appList()).find((x) => x.id === own.id).layer, 'front');
   });
 
+  test('nerede oynasın: alıcının üstünde oynayan hediye FX listesinde at seat der, çarpma anı varsa onunla; varsayılan ekranın ortası; uygulamanın hediyesinde de, sıfırlanır (2 Ocak)', { skip: NO_FFMPEG }, async () => {
+    await freshAdmin();
+    const url = await upload(admin, 'giftvideo', fs.readFileSync(files.stacked), 'video/mp4');
+    const fxOf = async (id) => (await catalog()).fx.find((x) => x.id === id);
+    const g = await newGift({ video: { url, kind: 'stacked' }, place: 'seat' });
+    assert.deepEqual([g.place, g.hitMs], ['seat', null]);
+    assert.deepEqual([(await fxOf(g.id)).at, (await fxOf(g.id)).hit], ['seat', undefined]);
+    assert.equal((await ok(call('POST', '/api/admin/gifts/update', { id: g.id, hitMs: 2200 }, admin.session), 'çarpma anı')).gift.hitMs, 2200);
+    assert.deepEqual([(await fxOf(g.id)).at, (await fxOf(g.id)).hit], ['seat', 2200]);
+    const back = (await ok(call('POST', '/api/admin/gifts/update', { id: g.id, place: 'middle', hitMs: null }, admin.session), 'ortaya al')).gift;
+    assert.deepEqual([back.place, back.hitMs], ['middle', null]);
+    assert.deepEqual(['at' in (await fxOf(g.id)), 'hit' in (await fxOf(g.id))], [false, false]);
+    await refused(call('POST', '/api/admin/gifts/update', { id: g.id, place: 'kenar' }, admin.session), 400, /Oynama yeri/);
+    for (const hitMs of [0, -5, 1.5, 60_001, '2200']) await refused(call('POST', '/api/admin/gifts/update', { id: g.id, hitMs }, admin.session), 400, /Çarpma anı/);
+    assert.equal((await newGift()).place, 'middle', 'yeni hediye varsayılanı');
+    const audit = (await q("SELECT detail FROM audit_events WHERE action = 'gift.update' AND detail->>'gift' = $1 ORDER BY id DESC LIMIT 1", [g.id])).rows;
+    assert.deepEqual([audit[0].detail.before.place, audit[0].detail.before.hitMs, audit[0].detail.after.place], ['seat', 2200, undefined]);
+    const appList = async () => (await ok(call('GET', '/api/admin/gifts?builtin=1', null, admin.session), 'uygulamanın hediyeleri')).gifts;
+    const own = (await appList()).find((x) => x.builtin && x.place === 'middle');
+    assert.equal((await ok(call('POST', '/api/admin/gifts/update', { id: own.id, place: 'seat', hitMs: 900 }, admin.session), 'uygulama hediyesi')).gift.place, 'seat');
+    assert.ok((await appList()).find((x) => x.id === own.id).changed.includes('place'));
+    await ok(call('POST', '/api/admin/gifts/reset', { id: own.id, fields: ['place'] }, admin.session), 'sıfırla');
+    const reset = (await appList()).find((x) => x.id === own.id);
+    assert.deepEqual([reset.place, reset.hitMs], ['middle', null]);
+  });
+
+  test('açılış videosu: yalnız alıcının üstünde oynayan hediyenin listesinde, kendi adresinde; saydam kaynaktan çevrilir; kaldırma, sıfırlama ve silme dosyasını da siler (2 Ocak)', { skip: NO_FFMPEG }, async () => {
+    await freshAdmin();
+    const stacked = () => upload(admin, 'giftvideo', fs.readFileSync(files.stacked), 'video/mp4');
+    const fxOf = async (id) => (await catalog()).fx.find((x) => x.id === id);
+    const opening = (body) => call('POST', '/api/admin/gifts/opening', body, admin.session);
+    const gone = async (url) => {
+      for (let i = 0; i < 50 && stored.has(url.slice(CDN.length + 1)); i++) await sleep(100);
+      return !stored.has(url.slice(CDN.length + 1));
+    };
+    const keyOf = async (id) => (await q('SELECT video_url FROM gift_openings WHERE id = $1', [id])).rows[0].video_url;
+    const g = await newGift({ video: { url: await stacked(), kind: 'stacked' }, place: 'seat' });
+    assert.deepEqual([g.opening.video, g.opening.job], [null, null]);
+    assert.equal('open' in (await fxOf(g.id)), false);
+    await refused(call('POST', '/api/admin/gifts/opening', { id: g.id, video: null }, alice.session), 403);
+    await refused(opening({ id: g.id }), 400, /Açılış videosu yok/);
+    await refused(opening({ id: 'a99999', video: null }), 404);
+    const v0 = (await catalog()).v;
+    const set = (await ok(opening({ id: g.id, video: { url: await stacked(), kind: 'stacked' } }), 'açılış')).gift;
+    const open = (await fxOf(g.id)).open;
+    assert.match(open.url, new RegExp(`^/api/fx/o/${g.id}\\.mp4\\?v=[0-9a-f]{12}$`));
+    assert.deepEqual(open, { url: set.opening.video.url, bytes: fs.statSync(files.stacked).size, ms: set.opening.video.ms });
+    assert.notEqual((await catalog()).v, v0, 'telefonlar listeyi yeniden okur');
+    const file = await fetch(`${h.env.PUBLIC_URL}${open.url}`);
+    assert.deepEqual([file.status, (await file.arrayBuffer()).byteLength], [200, open.bytes]);
+    // In the middle it is kept, not played.
+    await ok(call('POST', '/api/admin/gifts/update', { id: g.id, place: 'middle' }, admin.session), 'orta');
+    assert.equal('open' in (await fxOf(g.id)), false);
+    await ok(call('POST', '/api/admin/gifts/update', { id: g.id, place: 'seat' }, admin.session), 'üstü');
+    assert.ok((await fxOf(g.id)).open);
+    // A transparent source: the old one plays until the new one is ready.
+    const old = await keyOf(g.id);
+    const source = await upload(admin, 'giftsource', fs.readFileSync(files.source), 'video/webm');
+    assert.equal((await ok(opening({ id: g.id, video: { url: source, kind: 'source' } }), 'kaynak')).gift.opening.job.status, 'processing');
+    assert.ok((await fxOf(g.id)).open);
+    for (let i = 0; i < 300 && (await q('SELECT job_status FROM gift_openings WHERE id = $1', [g.id])).rows[0].job_status; i++) await sleep(200);
+    const made = await keyOf(g.id);
+    assert.notEqual(made, old);
+    assert.ok(await gone(old), 'eski dosya');
+    assert.equal((await q("SELECT count(*)::int AS n FROM audit_events WHERE action = 'gift_opening.video_ready' AND detail->>'gift_opening' = $1", [g.id])).rows[0].n, 1);
+    // Off, then again and the gift deleted.
+    await ok(opening({ id: g.id, video: null }), 'kaldır');
+    assert.ok(await gone(made));
+    for (let i = 0; i < 20 && 'open' in (await fxOf(g.id)); i++) await sleep(100);
+    assert.equal('open' in (await fxOf(g.id)), false);
+    await ok(opening({ id: g.id, video: { url: await stacked(), kind: 'stacked' } }), 'yeniden');
+    const last = await keyOf(g.id);
+    await ok(call('POST', '/api/admin/gifts/delete', { id: g.id }, admin.session), 'sil');
+    assert.ok(await gone(last), 'silinen hediyenin açılışı');
+    // One of the app's own, back to the app's values.
+    const own = (await ok(call('GET', '/api/admin/gifts?builtin=1', null, admin.session), 'liste')).gifts.find((x) => x.builtin && !x.changed.length);
+    const ownSet = (await ok(opening({ id: own.id, video: { url: await stacked(), kind: 'stacked' } }), 'uygulamanınki')).gift;
+    assert.ok(ownSet.opening.video);
+    assert.equal((await ok(call('POST', '/api/admin/gifts/reset', { id: own.id }, admin.session), 'sıfırla')).gift.opening.video, null);
+  });
+
   test('saydam kaynak sunucuda yığılmış videoya çevrilir; saydamlığı olmayan reddedilir, nasıl göründüğü panelde izlenir', { skip: NO_FFMPEG }, async () => {
     await freshAdmin();
     const g = await newGift();

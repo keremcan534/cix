@@ -8,6 +8,7 @@ import type { Gift, User } from '@/data/mock';
 import { showAlert } from '@/lib/alert';
 import { liveGift, liveMode, message } from '@/lib/live';
 import { giftShelf, useLiveCatalog } from '@/lib/live/catalog-live';
+import { markSendNote } from '@/lib/live/marks-live';
 import { offeredInSmall } from '@/lib/privilege-gifts';
 import { router } from '@/lib/router';
 import { useApp } from '@/store';
@@ -52,7 +53,7 @@ export function useMomentGift() {
   };
   const sheet = (
     <>
-      {to ? <ProfileGiftSheet visible name={to.name} gifts={gifts} coins={coins} svipLevel={svipLevel} onClose={() => setTo(null)} onSend={send} /> : null}
+      {to ? <ProfileGiftSheet visible name={to.name} gifts={gifts} coins={coins} svipLevel={svipLevel} onClose={() => setTo(null)} onSend={send} noteOf={(g) => markSendNote(g, to.id, to.name)} /> : null}
       {stage.node}
     </>
   );

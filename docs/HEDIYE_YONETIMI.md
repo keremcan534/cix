@@ -362,6 +362,37 @@ adresi; oda dışı gönderim duyurulmaz; şifreli, özel ve dinlenen odada ve "
 gitmez; aralık ve ×N toplama), `app/tests/global-gift.test.ts` (yönelme eki, olayın
 okunması, bozuk olay, cümle, engel, katalog işaretleri, bant sırası).
 
+## Nerede oynasın: ekranın ortası ya da alıcının üstü (2 Ocak 2027)
+
+Hediye formunda (Hediye ve mağaza › Hediyeler › Yeni hediye ya da Düzenle) **Nerede oynasın** seçilir; varsayılan **Ekranın ortası**.
+**Alıcının üstü** seçilen hediyenin videosu odada alıcının koltuğundaki fotoğrafın üstünde küçük oynar (fotoğrafın 2,9 katı
+genişlik, kenarları yumuşak oval).
+
+| Durum | Ne olur |
+| --- | --- |
+| 1–4 alıcı | Mikrofondakilerin hepsinin üstünde aynı anda; ses tek videodan |
+| 4'ten fazla alıcı | Bugünkü gibi ekranın ortasında tek video |
+| Alıcı mikrofonda değil | O kişide video oynamaz; hiçbiri değilse ekranın ortasında |
+| İz bırakan hediye | İz fotoğrafa **çarpma anında** yapışır; "Çarpma anı" boşsa videonun yaklaşık dörtte üçünde |
+| Sohbet, profil, başka odadaki global hediye | Ekranın ortasında |
+| Eski uygulama | Ekranın ortasında |
+
+Sunucu: `custom_gifts.fx_place` ('seat' ya da boş) ve `fx_hit_ms` (361); `POST /api/admin/gifts` ve `/update` `place`
+('middle' | 'seat'), `hitMs` (1–60000 ya da null); katalogdaki `fx` satırında `at: 'seat'`, `hit`. Uygulama:
+`lib/seat-fx.ts`, `components/fx/seat-video.tsx`.
+
+### Açılış videosu (isteğe bağlı)
+
+"Alıcının üstü" seçilince formda **Açılış videosu** alanı çıkar (ör. Terlik: kocaman terlik ekranı çatlatır, sonra alıcının
+yüzüne çarpar). Açılış bütün ekranda **bir kez** oynar, biter bitmez hediyenin kendi videosu alıcının üstünde başlar (4'ten
+fazla alıcıda ortada). İkincisi açılışın son 0,7 saniyesinde hazırlanır; iki video aynı anda oynamaz. Aynı dosya kuralları
+geçerlidir; 1,5–2 saniye önerilir. Açılış telefona daha inmediyse ve eski uygulamada yalnız hediyenin kendi videosu oynar.
+Hediye "Ekranın ortası"na alınırsa açılış saklanır ama oynamaz.
+
+Sunucu: `gift_openings` (362), `POST /api/admin/gifts/opening` { id, video, videoLink? } (video null: kaldırır), dosyası
+`/api/fx/o/<id>.mp4`, katalogda hediyenin `fx` satırında `open: { url, bytes, ms }`. Uygulama: `components/fx/video-fx.tsx`
+OpeningFx, `lib/fx-videos-core.ts` (kind 'open').
+
 ## Kazanç duyurusu (14 Aralık 2026)
 
 Sahipler: "Evet, geri getir" ve "bu bantta odalarda patlayan roket bildirimleri de olsun". Eskiden (Güncelleme 5) olan,

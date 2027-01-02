@@ -55,6 +55,13 @@ kaldırma yok.
   - "Yalnız takip ettiklerim": "Ayşe, profiline yalnız takip ettiği kişilerin iz bırakmasına izin veriyor. …"
 
   Yeni uygulama bunu göndermeden önce hediye panelinde söyler. O kişi seçiliyse hediye soluk görünür.
+- **Takip etmeyene 10 saniye (sahipler, 2 Ocak 2027; iz bırakan bütün hediyeler için genel kural).** Kuralı "Yalnız takip
+  ettiklerim" olan ve göndereni takip etmeyen kişiye hediye artık gider: jeton düşer, elmas gelir, iz fotoğrafta
+  **10 saniye** durur, sonra kendiliğinden gider. Hediye paneli bunu göndermeden önce yazar. Kayıt yazılmaz
+  (`profile_marks`): profilde, kişi kartında, bildirimde görünmez. Fotoğrafta zaten bir iz varsa o iz kalır, hediye düz
+  gider. "Kimse" yine reddeder. Sunucu: `BRIEF_SECONDS`; uygulama katalogda `marks.brief` görünce gönderimde `brief: 1`
+  yollar, cevapta ve oda paketinde `mark: {role: 'brief', kind, gift, emoji, seconds}` gelir. Bunu bilmeyen eski
+  uygulamadan gönderim yukarıdaki gibi reddedilir; eski uygulama paketi düz hediye sayar.
 - **Birden çok alıcı olur.** Her alıcıya ayrı iz bırakılır, her biri ayrı ödenir. İz kabul etmeyen yalnız kendisi
   reddedilir, öteki alıcılara gider. Yeni uygulama şunu yazar: "2 kişiye gitti. 1 kişi senden iz kabul etmiyor; onlara
   gitmedi, jeton düşmedi."

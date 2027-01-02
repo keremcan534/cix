@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { GiftShowFx } from '@/components/fx/gift-show';
-import { GiftVideoFx, giftVideoOf } from '@/components/fx/video-fx';
+import { GiftVideoFx, OpeningFx, giftVideoOf } from '@/components/fx/video-fx';
 import { GiftAnimation } from '@/components/room/parts';
 import { giftShowOf, type GiftShow } from '@/data/gift-shows';
 import type { Gift } from '@/data/mock';
@@ -58,7 +58,7 @@ export function useGiftStage({ muted = false }: { muted?: boolean } = {}): GiftS
         to: { [toName]: Math.max(1, count) },
         each: Math.max(1, count),
         price: gift.price,
-        ms: video ? VIDEO_MS : (show?.durationMs ?? POP_MS),
+        ms: video ? VIDEO_MS + (video.open?.ms ?? 0) : (show?.durationMs ?? POP_MS),
         last: Date.now(),
         payload,
       }),
@@ -72,7 +72,9 @@ export function useGiftStage({ muted = false }: { muted?: boolean } = {}): GiftS
     const count = cueCount(cue);
     const fx =
       p.kind === 'video' ? (
-        <GiftVideoFx key={cue.key} media={p.media} fromName={p.fromName} toText={p.toName} giftName={p.gift.name} count={count} muted={muted || !settings.giftSounds || !!media.call} onDone={done} />
+        <OpeningFx key={cue.key} media={p.media} muted={muted || !settings.giftSounds || !!media.call}>
+          {(hold) => <GiftVideoFx media={p.media} fromName={p.fromName} toText={p.toName} giftName={p.gift.name} count={count} muted={muted || !settings.giftSounds || !!media.call} hold={hold} onDone={done} />}
+        </OpeningFx>
       ) : p.kind === 'show' ? (
         <GiftShowFx key={cue.key} show={p.show} play={{ key: cue.key, gift: p.gift, fromName: p.fromName, toText: p.toName, count }} lite={settings.lowData} onDone={done} />
       ) : (

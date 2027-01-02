@@ -39,6 +39,13 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
   var muted = true
   var restartKey = 0
 
+  /** The picture fades out round an oval (a gift over a seat): the renderer does it. */
+  var soft = false
+    set(value) {
+      field = value
+      renderer?.setSoft(value)
+    }
+
   /** A loop that follows music (the app's Dans Pisti): its speed (0: not set, plays as it is) and where it should be. */
   var speed = 0.0
   var syncPos = 0.0
@@ -192,6 +199,7 @@ class AlphaVideoView(context: Context, appContext: AppContext) :
     capBuffer(surface, width, height)
     val created = AlphaVideoRenderer(surface)
     renderer = created
+    created.setSoft(soft)
     created.start(
       onVideoSurface = { s -> main.post { if (!released && renderer === created) onVideoSurface(s) } },
       onFailure = { message -> main.post { if (!released && renderer === created) fail(message) } }

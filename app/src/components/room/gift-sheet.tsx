@@ -44,8 +44,8 @@ import { GiftArt } from '@/components/GiftArt';
 import { warmGiftVideo } from '@/components/fx/video-fx';
 import { RollingNumber } from '@/components/fx/rolling-number';
 import { useRoomSheetSpace, useSheetMax } from '@/lib/sheet-space';
-import { marksRefusalOf, marksShelfNote, photoMarksOf, refusesMarks } from '@/lib/live/marks-live';
-import { keepingMarks, keptLine, refusalLine, refusingMarks } from '@/lib/profile-marks';
+import { briefOn, briefSeconds, marksRefusalOf, marksShelfNote, photoMarksOf, refusesMarks } from '@/lib/live/marks-live';
+import { briefLine, briefMarks, keepingMarks, keptLine, refusalLine, refusingMarks } from '@/lib/profile-marks';
 import { serverNow } from '@/lib/sanction-time';
 import { UiIcon } from '@/components/UiIcon';
 import { useCouple } from '@/lib/live/relationships';
@@ -285,7 +285,10 @@ export function GiftSheet({
   const sendTo = refusing.length ? targets.filter((id) => !refusing.includes(id)) : targets;
   // Profil izleri: whoever already shows a mark of another kind gets it as a plain gift (the server leaves their mark as
   // it is); said before the tap, and it still goes. Not from Çantam (a plain gift anyway).
-  const keeping = isLucky || fromBag ? [] : keepingMarks(giftMarkOf(gift.id), sendTo, photoMarksOf, serverNow());
+  // Someone who takes marks only from the people they follow, and not me: the mark shows a few seconds (owners, 2 Jan
+  // 2027, every gift that leaves one); a mark of any kind already there stays.
+  const short10 = isLucky || fromBag ? { brief: [], kept: [] } : briefMarks(giftMarkOf(gift.id), sendTo, briefOn, photoMarksOf, serverNow());
+  const keeping = isLucky || fromBag ? [] : [...new Set([...keepingMarks(giftMarkOf(gift.id), sendTo, photoMarksOf, serverNow()), ...short10.kept])];
   const total = isLucky ? lg.price * count * targets.length : (fromBag ? 0 : gift.price) * sendCount * sendTo.length;
   const short = fromBag ? 0 : total - coins;
   const bagNeed = needOf(count, targets.length);
@@ -458,6 +461,8 @@ export function GiftSheet({
               ? { tone: 'warn' as const, text: refusalLine(gift, refusing, (id) => userById(id).name, targets.length, marksRefusalOf), cta: `Gönder · ${fmt(total)}`, variant: 'money' as const }
             : keeping.length
               ? { tone: 'warn' as const, text: keptLine(gift, keeping, (id) => userById(id).name, sendTo.length), cta: `Gönder · ${fmt(total)}`, variant: 'money' as const }
+            : short10.brief.length
+              ? { tone: 'warn' as const, text: briefLine(short10.brief, briefSeconds(), (id) => userById(id).name, sendTo.length), cta: `Gönder · ${fmt(total)}`, variant: 'money' as const }
             : { tone: 'info' as const, text: `Kalan: ${fmt(coins - total)} jeton`, cta: `Gönder · ${fmt(total)}`, variant: 'money' as const };
 
   const sortBtn =

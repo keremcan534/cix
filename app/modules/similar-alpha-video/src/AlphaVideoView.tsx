@@ -28,7 +28,7 @@ export function alphaVideoMemory(): AlphaVideoMemory | null {
   }
 }
 
-export function AlphaVideoView({ source, loop = false, paused = false, muted = true, restartKey = 0, speed = 0, syncPos = 0, syncAt = 0, onReady, onEnd, onError, style, pointerEvents }: AlphaVideoProps) {
+export function AlphaVideoView({ source, loop = false, paused = false, muted = true, restartKey = 0, speed = 0, syncPos = 0, syncAt = 0, soft = false, onReady, onEnd, onError, style, pointerEvents }: AlphaVideoProps) {
   const missing = !NativeView;
   useEffect(() => {
     if (missing) onError?.({ message: 'Bu uygulama sürümünde şeffaf video modülü yok.' });
@@ -45,6 +45,7 @@ export function AlphaVideoView({ source, loop = false, paused = false, muted = t
       restartKey={restartKey}
       // Only for a loop that follows music: a build from before them has no such props.
       {...(speed > 0 ? { speed, syncPos, syncAt } : null)}
+      {...(soft ? { soft } : null)}
       onReady={(e) => onReady?.(e.nativeEvent)}
       onEnd={() => onEnd?.()}
       onError={(e) => onError?.(e.nativeEvent)}
