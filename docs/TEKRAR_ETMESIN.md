@@ -16,6 +16,8 @@ kararı değiştirirlerse satır da değişir. Kişi, ajans ya da oda bilgisi ya
 - Hediyeler, emojiler ve Çarşı geç yüklenmez, katalog büyüse de ([`HIZLI_YUKLEME.md`](HIZLI_YUKLEME.md)). Uzun liste
   ekranda olmayanları çizmez, önbelleğe sığmayan resim eklenmez.
 - Yazının son kelimesi kaybolmaz: "iyi akşamlar" yazan balon "iyi" diye görünmez (Android).
+- Özel mesajlar silinmiş gibi görünmez (2 Ocak 2027): telefon son mesajları tutar, sohbet yukarı kaydırıldıkça eskiler sunucudan
+  gelir; telefonda yeri kalmayan sohbet listeye geri döner. Kişinin kendi sildiği mesaj ve sohbet geri gelmez.
 
 ## Şikâyet
 

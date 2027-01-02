@@ -97,12 +97,17 @@ describe('Açık sohbetin telefondaki kaydı', () => {
   test('silme, gizlenecek yeni bir şey yoksa yazmaz', async () => {
     await messages.syncThread(PEER, inbox);
     writes = 0;
+    await messages.hideDms(PEER, [undefined]);
+    assert.equal(writes, 0, 'sunucunun bilmediği mesaj: gizlenecek bir şey yok');
+    // A settled one is kept too (2 Jan 2027): the older pages would bring it back.
     await messages.hideDms(PEER, [10, undefined]);
-    assert.equal(writes, 0, 'zaten görülmüş mesaj: gizlenecek bir şey yok');
-    await messages.hideDms(PEER, [12]);
     assert.equal(writes, 1);
-    await messages.hideDms(PEER, [12]);
+    await messages.hideDms(PEER, [10]);
     assert.equal(writes, 1, 'zaten gizli');
+    await messages.hideDms(PEER, [12]);
+    assert.equal(writes, 2);
+    await messages.hideDms(PEER, [12]);
+    assert.equal(writes, 2, 'zaten gizli');
   });
 
   test('sunucu yavaşken aynı sohbet için sırada en fazla bir okuma bekler', async () => {
